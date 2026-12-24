@@ -1,19 +1,26 @@
 # Cat Christmas Climber
 
-A mobile-first Doodle Jump clone in a hand-drawn **crayon on graph-paper notebook** art style where a festive cat climbs an endless Christmas tree.
+Climb an endless Christmas tree in the **Starry Midnight Pine** wax-crayon world. Pick Ollie, Ginger Tabby, Tuxedo or Calico. Each cat has a jump, fall and star-boost pose.
 
-## Features
-- **4 Selectable Crayon Cats**: **Ollie** (black cat with golden eyes, red collar, and Santa hat), **Ginger Tabby**, **Tuxedo**, and **Calico** with expressive jump/fall/boost poses and animated ears & tail.
-- **Evolving Notebook Christmas Tree**: Hand-drawn pine boughs, twinkling fairy lights, margin doodles, and falling snow that transition from lower branches to mid-tree ornaments and a starry treetop night sky.
-- **Classic Doodle Jump Gameplay**:
-  - Automatic upward bounce, horizontal screen wrap-around, smooth upward camera, and progressive difficulty.
-  - **Platforms**: Sturdy pine branches, moving tinsel/garland branches, fragile dry twigs (snap with crayon splinters), and disappearing snow-dusted branches.
-  - **Power-ups**: Candy-cane spring, Christmas ornament trampoline, and Star Topper jetpack boost.
-  - **Festive Hazards (1,500+ score)**: Patrolling grumpy gingerbread men and swinging ornaments — bounce on top to stomp them for bonus points!
-- **Synthesized Web Audio SFX**: Playful bounce, twig snap, snow poof, spring, ornament bell, star boost, high-score jingle, and game over — with a persistent mute toggle.
-- **Mobile-First & Desktop Controls**:
-  - **iPhone / Mobile**: Requests iOS `DeviceOrientationEvent.requestPermission()` on Play for tilt (gyro) steering, plus seamless touch-drag / tap fallback and a Tilt/Touch toggle.
-  - **Desktop**: `ArrowLeft` / `ArrowRight` or `A` / `D` keys, or mouse drag. `P` / `Esc` pauses.
+## Playing
+
+- Bounce automatically and steer left or right. The sides wrap around.
+- Red ornaments are stable. Gold ones move, mint ones disappear after one bounce, and cracked blue ones shatter.
+- Land on a candy-cane spring, red bauble or star jetpack for an extra boost.
+- Starting at 1,500 points, stomp gingerbread cookies and swinging purple ornaments from above.
+- Tap the hanging pause ornament to see your best score and height, adjust controls or mute sound effects.
+
+On mobile, tilt the phone or drag on the screen. On iOS, Play requests permission for tilt controls. On desktop, steer with the arrow keys, A and D, or a mouse drag. P and Escape toggle pause.
+
+## Rebuilding the artwork
+
+The four source JPEGs live in `assets-raw/`. The approved `mockups/direction-b-midnight-pine.jpg` supplies the extra red bauble, score star, pause ornament, snowflake and glint. To regenerate the PNGs and verify the alpha masks, run
+
+```bash
+uv run scripts/slice-sprites.py
+```
+
+The script pins its own dependencies. Vite copies the checked-in `public/assets/` into the production build. Players and the Pages build need no Python environment.
 
 ## Local Development
 ```bash

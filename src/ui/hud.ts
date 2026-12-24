@@ -1,6 +1,7 @@
 import { CAT_PROFILES } from '../game/constants';
 import type { CatId, ControlMode, GameSnapshot } from '../game/types';
-import { renderCatAvatar } from '../renderer/cats';
+import type { Artwork } from '../renderer/art';
+import { paintScore } from './score';
 
 export interface UICallbacks {
   onSelectCat: (catId: CatId) => void;
@@ -16,7 +17,7 @@ export class GameUI {
   private callbacks: UICallbacks;
 
   private hudBar!: HTMLElement;
-  private hudScore!: HTMLElement;
+  private hudScore!: HTMLCanvasElement;
   private hudSub!: HTMLElement;
   private muteBtn!: HTMLButtonElement;
   private ctrlBtn!: HTMLButtonElement;
@@ -34,7 +35,7 @@ export class GameUI {
   private goBest!: HTMLElement;
   private goNewBest!: HTMLElement;
 
-  constructor(root: HTMLElement, callbacks: UICallbacks) {
+  constructor(root: HTMLElement, private art: Artwork, callbacks: UICallbacks) {
     this.root = root;
     this.callbacks = callbacks;
     this.buildDOM();
@@ -44,21 +45,18 @@ export class GameUI {
     this.root.innerHTML = `
       <div class="ui-frame">
         <div class="hud-bar hidden" data-hud>
-          <div class="hud-score-box">
-            <div class="hud-score" data-hud-score>0</div>
-            <div class="hud-sub" data-hud-sub>Best 0 · 0m</div>
+          <div class="hud-score">
+            <img src="./assets/sprites/hud-star.png" alt="" />
+            <canvas role="img" data-hud-score></canvas>
           </div>
-          <div class="hud-actions">
-            <button class="icon-btn" type="button" data-ctrl-btn title="Switch controls">Tilt</button>
-            <button class="icon-btn" type="button" data-mute-btn title="Toggle sound">SFX</button>
-            <button class="icon-btn" type="button" data-pause-btn title="Pause">II</button>
-          </div>
+          <button class="pause-btn" type="button" data-pause-btn aria-label="Pause">
+            <img src="./assets/sprites/pause.png" alt="" />
+          </button>
         </div>
 
         <div class="overlay-panel" data-title-panel>
-          <div class="title-badge">Hand-Drawn Holiday Climb</div>
-          <h1 class="game-title">Cat Christmas Climber</h1>
-          <p class="game-subtitle">Pick your cat &amp; climb the endless Christmas tree!</p>
+          <h1 class="game-title">Cat Christmas<br/><em>Climber</em></h1>
+          <p class="game-subtitle">Choose your climber</p>
           <div class="cat-grid" data-cat-grid></div>
           <button class="primary-btn" type="button" data-play-btn>Play!</button>
           <div class="meta-row">
@@ -71,15 +69,19 @@ export class GameUI {
         </div>
 
         <div class="overlay-panel hidden" data-pause-panel>
-          <h2 class="game-title" style="font-size:26px;">Paused</h2>
-          <p class="game-subtitle">Catch your breath on a pine branch.</p>
+          <h2 class="game-title">Paused</h2>
+          <p class="game-subtitle" data-hud-sub></p>
+          <div class="settings">
+            <button class="pill-toggle" type="button" data-ctrl-btn></button>
+            <button class="pill-toggle" type="button" data-mute-btn></button>
+          </div>
           <button class="primary-btn" type="button" data-resume-btn>Resume</button>
-          <button class="secondary-btn" type="button" data-pause-title-btn>Change Cat / Title</button>
+          <button class="secondary-btn" type="button" data-pause-title-btn>Change Cat</button>
         </div>
 
         <div class="overlay-panel hidden" data-gameover-panel>
           <div class="new-best-banner hidden" data-new-best>NEW BEST SCORE!</div>
-          <h2 class="game-title" style="font-size:26px;">Timber!</h2>
+          <h2 class="game-title">Timber!</h2>
           <div class="score-summary">
             <div class="score-stat">
               <div class="score-stat-label">SCORE</div>
@@ -123,7 +125,9 @@ export class GameUI {
       btn.dataset.catId = profile.id;
 
       const avatar = document.createElement('canvas');
-      renderCatAvatar(avatar, profile.id);
+      avatar.width = 160;
+      avatar.height = 168;
+      avatar.getContext('2d')!.drawImage(this.art.coats[profile.id].jump, 0, 0, 160, 168);
 
       const nameEl = document.createElement('span');
       nameEl.className = 'cat-name';
@@ -164,35 +168,35 @@ export class GameUI {
   sync(snapshot: GameSnapshot, muted: boolean, controlMode: ControlMode): void {
     // Update selected cat highlight
     for (const [id, btn] of this.catButtons) {
-      btn.classList.toggle('selected', id === snapshot.catId);
+      btn.setAttribute('aria-pressed', String(id === snapshot.catId));
     }
 
     // Controls & audio labels
     const ctrlLabel = controlMode === 'tilt' ? 'Tilt' : 'Touch';
-    this.ctrlBtn.textContent = ctrlLabel;
+    this.ctrlBtn.textContent = `Controls: ${ctrlLabel}`;
     this.titleCtrlBtn.textContent = `Controls: ${ctrlLabel}`;
 
-    const sfxLabel = muted ? 'Muted' : 'SFX';
+    const sfxLabel = muted ? 'SFX: Off' : 'SFX: On';
     this.muteBtn.textContent = sfxLabel;
-    this.titleMuteBtn.textContent = muted ? 'SFX: Off' : 'SFX: On';
+    this.titleMuteBtn.textContent = sfxLabel;
 
     // HUD
-    this.hudScore.textContent = `★ ${snapshot.score.toLocaleString()}`;
-    this.hudSub.textContent = `Best ${snapshot.bestScore.toLocaleString()} · ${snapshot.heightMeters}m`;
+    paintScore(this.hudScore, snapshot.score);
+    this.hudSub.textContent = `Score ${snapshot.score.toLocaleString()} · Best ${snapshot.bestScore.toLocaleString()} · ${snapshot.heightMeters}m`;
     this.titleBest.textContent = `★ Best: ${snapshot.bestScore.toLocaleString()}`;
 
     // Panels visibility
     this.hudBar.classList.toggle(
       'hidden',
-      snapshot.mode === 'title' || snapshot.mode === 'gameover'
+      snapshot.mode !== 'playing'
     );
     this.titlePanel.classList.toggle('hidden', snapshot.mode !== 'title');
     this.pausePanel.classList.toggle('hidden', snapshot.mode !== 'paused');
     this.gameOverPanel.classList.toggle('hidden', snapshot.mode !== 'gameover');
 
     if (snapshot.mode === 'gameover') {
-      this.goScore.textContent = String(snapshot.score);
-      this.goBest.textContent = String(snapshot.bestScore);
+      this.goScore.textContent = snapshot.score.toLocaleString();
+      this.goBest.textContent = snapshot.bestScore.toLocaleString();
       this.goNewBest.classList.toggle('hidden', !snapshot.isNewBest);
     }
   }

@@ -3,6 +3,7 @@ import { SoundManager } from './audio/sound';
 import { GameEngine } from './game/engine';
 import type { CatId } from './game/types';
 import { InputController } from './input/input';
+import { loadArtwork, type Artwork } from './renderer/art';
 import { GameRenderer } from './renderer/renderer';
 import {
   loadBestScore,
@@ -19,128 +20,133 @@ import { GameUI } from './ui/hud';
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const uiLayer = document.getElementById('ui-layer') as HTMLElement;
 
-const sound = new SoundManager(loadMuted());
-const renderer = new GameRenderer(canvas);
-const input = new InputController(canvas, loadControlMode(), (clientX) =>
-  renderer.clientXToWorldX(clientX)
-);
-
-const engine = new GameEngine(loadBestScore(), loadSelectedCat(), {
-  onBounce: () => sound.playBounce(),
-  onTwigSnap: () => sound.playTwigSnap(),
-  onSnowPoof: () => sound.playSnowPoof(),
-  onSpring: () => sound.playSpring(),
-  onOrnament: () => sound.playOrnament(),
-  onJetpack: () => sound.playJetpack(),
-  onStomp: () => sound.playStomp(),
-  onHighScore: () => sound.playHighScore(),
-  onGameOver: (score) => {
-    sound.playGameOver();
-    if (score > loadBestScore()) {
-      saveBestScore(score);
-    }
-    syncUI();
-  },
+loadArtwork().then(start, (error) => {
+  console.error('Could not load the game artwork', error);
+  uiLayer.innerHTML = '<button class="primary-btn retry">Artwork unavailable · Retry</button>';
+  uiLayer.querySelector('button')!.onclick = () => location.reload();
 });
 
-const ui = new GameUI(uiLayer, {
-  onSelectCat: (catId: CatId) => {
-    saveSelectedCat(catId);
-    engine.setCat(catId);
-    syncUI();
-  },
-  onPlay: async () => {
-    sound.unlock();
-    const resolvedMode = await input.requestMotionPermissionIfNeeded();
-    saveControlMode(resolvedMode);
-    engine.startGame(engine.player.catId);
-    syncUI();
-  },
-  onPauseToggle: () => {
-    if (engine.mode === 'playing') engine.pause();
-    else if (engine.mode === 'paused') engine.resume();
-    syncUI();
-  },
-  onMuteToggle: () => {
-    sound.unlock();
-    const muted = sound.toggleMute();
-    saveMuted(muted);
-    syncUI();
-  },
-  onControlModeToggle: async () => {
-    const next = input.getControlMode() === 'tilt' ? 'touch' : 'tilt';
-    input.setControlMode(next);
-    if (next === 'tilt') {
-      const resolved = await input.requestMotionPermissionIfNeeded();
-      saveControlMode(resolved);
-    } else {
-      saveControlMode(next);
+function start(art: Artwork) {
+  const sound = new SoundManager(loadMuted());
+  const renderer = new GameRenderer(canvas, art);
+  const input = new InputController(canvas, loadControlMode(), (clientX) =>
+    renderer.clientXToWorldX(clientX)
+  );
+
+  const engine = new GameEngine(loadBestScore(), loadSelectedCat(), {
+    onBounce: () => sound.playBounce(),
+    onTwigSnap: () => sound.playTwigSnap(),
+    onSnowPoof: () => sound.playSnowPoof(),
+    onSpring: () => sound.playSpring(),
+    onOrnament: () => sound.playOrnament(),
+    onJetpack: () => sound.playJetpack(),
+    onStomp: () => sound.playStomp(),
+    onHighScore: () => sound.playHighScore(),
+    onGameOver: (score) => {
+      sound.playGameOver();
+      if (score > loadBestScore()) {
+        saveBestScore(score);
+      }
+      syncUI();
+    },
+  });
+
+  const ui = new GameUI(uiLayer, art, {
+    onSelectCat: (catId: CatId) => {
+      saveSelectedCat(catId);
+      engine.setCat(catId);
+      syncUI();
+    },
+    onPlay: async () => {
+      sound.unlock();
+      const resolvedMode = await input.requestMotionPermissionIfNeeded();
+      saveControlMode(resolvedMode);
+      engine.startGame(engine.player.catId);
+      syncUI();
+    },
+    onPauseToggle: () => {
+      if (engine.mode === 'playing') engine.pause();
+      else if (engine.mode === 'paused') engine.resume();
+      syncUI();
+    },
+    onMuteToggle: () => {
+      sound.unlock();
+      const muted = sound.toggleMute();
+      saveMuted(muted);
+      syncUI();
+    },
+    onControlModeToggle: async () => {
+      const next = input.getControlMode() === 'tilt' ? 'touch' : 'tilt';
+      input.setControlMode(next);
+      if (next === 'tilt') {
+        const resolved = await input.requestMotionPermissionIfNeeded();
+        saveControlMode(resolved);
+      } else {
+        saveControlMode(next);
+      }
+      syncUI();
+    },
+    onBackToTitle: () => {
+      engine.resetWorld(engine.player.catId, 'title');
+      syncUI();
+    },
+  });
+
+  function syncUI(): void {
+    ui.sync(engine.getSnapshot(), sound.isMuted(), input.getControlMode());
+  }
+
+  function handleResize(): void {
+    const frame = uiLayer.querySelector('.ui-frame')!.getBoundingClientRect();
+    const viewHeight = renderer.resize(frame.width, frame.height);
+    engine.setViewHeight(viewHeight);
+  }
+
+  window.addEventListener('resize', handleResize);
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+      if (engine.mode === 'playing') {
+        engine.pause();
+        syncUI();
+      } else if (engine.mode === 'paused') {
+        engine.resume();
+        syncUI();
+      }
     }
-    syncUI();
-  },
-  onBackToTitle: () => {
-    engine.resetWorld(engine.player.catId, 'title');
-    syncUI();
-  },
-});
+  });
 
-function syncUI(): void {
-  ui.sync(engine.getSnapshot(), sound.isMuted(), input.getControlMode());
-}
-
-function handleResize(): void {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  // On desktop, constrain to a crisp mobile-proportioned notebook column
-  const targetWidth = Math.min(vw, 480);
-  const viewHeight = renderer.resize(targetWidth, vh);
-  engine.setViewHeight(viewHeight);
-}
-
-window.addEventListener('resize', handleResize);
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' || e.code === 'KeyP') {
-    if (engine.mode === 'playing') {
+  // Auto-pause if user switches apps/tabs on mobile
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && engine.mode === 'playing') {
       engine.pause();
       syncUI();
-    } else if (engine.mode === 'paused') {
-      engine.resume();
+    }
+  });
+
+  handleResize();
+  syncUI();
+
+  let lastTime = performance.now();
+  let lastHudScore = -1;
+
+  function frame(now: number): void {
+    const dt = (now - lastTime) / 1000;
+    lastTime = now;
+
+    engine.update(dt, input.getInputState());
+    renderer.render(engine);
+
+    const snap = engine.getSnapshot();
+    if (snap.score !== lastHudScore && engine.mode === 'playing') {
+      lastHudScore = snap.score;
+      if (snap.score > loadBestScore()) {
+        saveBestScore(snap.score);
+      }
       syncUI();
     }
-  }
-});
 
-// Auto-pause if user switches apps/tabs on mobile
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && engine.mode === 'playing') {
-    engine.pause();
-    syncUI();
-  }
-});
-
-handleResize();
-syncUI();
-
-let lastTime = performance.now();
-let lastHudScore = -1;
-
-function frame(now: number): void {
-  const dt = (now - lastTime) / 1000;
-  lastTime = now;
-
-  engine.update(dt, input.getInputState());
-  renderer.render(engine);
-
-  const snap = engine.getSnapshot();
-  if (snap.score !== lastHudScore && engine.mode === 'playing') {
-    lastHudScore = snap.score;
-    if (snap.score > loadBestScore()) {
-      saveBestScore(snap.score);
-    }
-    syncUI();
+    requestAnimationFrame(frame);
   }
 
   requestAnimationFrame(frame);
 }
-
-requestAnimationFrame(frame);
