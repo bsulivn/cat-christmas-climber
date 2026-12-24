@@ -1,9 +1,12 @@
 :root {
-  --paper: #fbf6e9;
-  --ink: #27242d;
+  --midnight: #0d192e;
+  --panel: rgba(14, 28, 50, 0.9);
+  --panel-soft: rgba(20, 38, 66, 0.85);
+  --cream: #fdf3d4;
+  --gold: #f5c84c;
+  --gold-border: #d9ae48;
   --red: #d93838;
-  --green: #387d44;
-  --gold: #f0b92b;
+  --pine: #245c38;
   --font-hand: "Chalkboard SE", "Comic Sans MS", "Marker Felt", -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
@@ -21,8 +24,8 @@ body {
   width: 100%;
   height: 100dvh;
   overflow: hidden;
-  background: #e9e0cb;
-  color: var(--ink);
+  background: #091221;
+  color: var(--cream);
   font-family: var(--font-hand);
   touch-action: none;
 }
@@ -39,7 +42,7 @@ body {
 #game-canvas {
   display: block;
   touch-action: none;
-  box-shadow: 0 12px 40px rgba(39, 36, 45, 0.2);
+  box-shadow: 0 12px 44px rgba(0, 0, 0, 0.55);
 }
 
 #ui-layer {
@@ -72,24 +75,26 @@ body {
 }
 
 .hud-score-box {
-  background: rgba(251, 246, 233, 0.9);
-  border: 2.5px solid var(--ink);
+  background: rgba(13, 25, 46, 0.78);
+  border: 2px solid rgba(245, 200, 76, 0.65);
   border-radius: 14px;
-  padding: 6px 12px;
-  box-shadow: 2px 3px 0 rgba(39, 36, 45, 0.2);
+  padding: 5px 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(4px);
 }
 
 .hud-score {
   font-size: 22px;
   font-weight: 800;
-  line-height: 1.05;
-  color: var(--ink);
+  line-height: 1.08;
+  color: var(--gold);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
 }
 
 .hud-sub {
   font-size: 11px;
   font-weight: 700;
-  color: #6b6472;
+  color: rgba(253, 243, 212, 0.78);
 }
 
 .hud-actions {
@@ -100,17 +105,17 @@ body {
 
 .icon-btn {
   appearance: none;
-  border: 2.2px solid var(--ink);
-  background: rgba(251, 246, 233, 0.94);
-  color: var(--ink);
+  border: 2px solid rgba(245, 200, 76, 0.65);
+  background: rgba(13, 25, 46, 0.8);
+  color: var(--cream);
   border-radius: 12px;
   padding: 6px 10px;
   font-family: var(--font-hand);
   font-size: 13px;
   font-weight: 800;
   cursor: pointer;
-  box-shadow: 2px 2px 0 rgba(39, 36, 45, 0.22);
-  transition: transform 0.08s ease;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+  transition: transform 0.08s ease, background 0.12s ease;
 }
 
 .icon-btn:active {
@@ -121,11 +126,12 @@ body {
 .overlay-panel {
   pointer-events: auto;
   margin: auto 0;
-  background: rgba(251, 246, 233, 0.95);
-  border: 3px solid var(--ink);
+  background: var(--panel);
+  border: 2.5px solid var(--gold-border);
   border-radius: 22px;
   padding: 18px 16px;
-  box-shadow: 4px 6px 0 rgba(39, 36, 45, 0.22);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(6px);
   text-align: center;
 }
 
@@ -139,7 +145,7 @@ body {
   text-transform: uppercase;
   padding: 3px 10px;
   border-radius: 999px;
-  border: 2px solid var(--ink);
+  border: 1.8px solid var(--gold);
   margin-bottom: 6px;
 }
 
@@ -147,14 +153,14 @@ body {
   margin: 0;
   font-size: 30px;
   line-height: 1.05;
-  color: var(--green);
-  text-shadow: 2px 2px 0 #fffdf8;
+  color: var(--gold);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
 }
 
 .game-subtitle {
-  margin: 4px 0 12px;
+  margin: 5px 0 12px;
   font-size: 13px;
-  color: #5d5663;
+  color: rgba(253, 243, 212, 0.85);
 }
 
 /* Cat selector grid */
@@ -167,8 +173,8 @@ body {
 
 .cat-card {
   appearance: none;
-  border: 2.2px solid #b5ab99;
-  background: #fffdf7;
+  border: 2px solid rgba(217, 174, 72, 0.35);
+  background: rgba(22, 42, 72, 0.85);
   border-radius: 14px;
   padding: 6px 4px 7px;
   cursor: pointer;
@@ -177,13 +183,13 @@ body {
   align-items: center;
   gap: 2px;
   font-family: var(--font-hand);
-  transition: transform 0.1s ease, border-color 0.1s ease;
+  transition: transform 0.1s ease, border-color 0.1s ease, background 0.1s ease;
 }
 
 .cat-card.selected {
-  border-color: var(--red);
-  background: #fff6db;
-  box-shadow: 0 0 0 2px rgba(217, 56, 56, 0.22);
+  border-color: var(--gold);
+  background: rgba(38, 76, 52, 0.9);
+  box-shadow: 0 0 0 2px rgba(245, 200, 76, 0.3);
   transform: translateY(-2px);
 }
 
@@ -195,15 +201,15 @@ body {
 .cat-name {
   font-size: 11px;
   font-weight: 800;
-  color: var(--ink);
+  color: var(--cream);
   line-height: 1.1;
 }
 
 .primary-btn {
   appearance: none;
   width: 100%;
-  border: 2.8px solid var(--ink);
-  background: var(--green);
+  border: 2.5px solid var(--gold);
+  background: linear-gradient(180deg, #e04444 0%, #b52424 100%);
   color: #fffdf8;
   border-radius: 16px;
   padding: 13px 18px;
@@ -211,22 +217,21 @@ body {
   font-size: 20px;
   font-weight: 800;
   cursor: pointer;
-  box-shadow: 0 4px 0 var(--ink);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
   transition: transform 0.08s ease;
 }
 
 .primary-btn:active {
   transform: translateY(2px);
-  box-shadow: 0 2px 0 var(--ink);
 }
 
 .secondary-btn {
   appearance: none;
   width: 100%;
   margin-top: 8px;
-  border: 2.2px solid var(--ink);
-  background: #fffdf8;
-  color: var(--ink);
+  border: 2px solid rgba(245, 200, 76, 0.55);
+  background: var(--panel-soft);
+  color: var(--cream);
   border-radius: 14px;
   padding: 10px 14px;
   font-family: var(--font-hand);
@@ -242,14 +247,14 @@ body {
   gap: 8px;
   margin-top: 12px;
   font-size: 12px;
-  color: #5d5663;
+  color: rgba(253, 243, 212, 0.85);
 }
 
 .pill-toggle {
   appearance: none;
-  border: 2px solid var(--ink);
-  background: #fffdf8;
-  color: var(--ink);
+  border: 1.8px solid rgba(245, 200, 76, 0.6);
+  background: var(--panel-soft);
+  color: var(--cream);
   border-radius: 999px;
   padding: 4px 10px;
   font-family: var(--font-hand);
@@ -267,29 +272,29 @@ body {
 
 .score-stat {
   flex: 1;
-  background: #fffdf8;
-  border: 2px solid var(--ink);
+  background: var(--panel-soft);
+  border: 2px solid rgba(245, 200, 76, 0.55);
   border-radius: 14px;
   padding: 8px 10px;
 }
 
 .score-stat-label {
   font-size: 11px;
-  color: #6b6472;
+  color: rgba(253, 243, 212, 0.75);
   font-weight: 700;
 }
 
 .score-stat-val {
   font-size: 24px;
   font-weight: 800;
-  color: var(--ink);
+  color: var(--gold);
 }
 
 .new-best-banner {
   display: inline-block;
   background: var(--gold);
-  color: var(--ink);
-  border: 2px solid var(--ink);
+  color: var(--midnight);
+  border: 2px solid #fff5cc;
   border-radius: 999px;
   padding: 3px 12px;
   font-size: 12px;

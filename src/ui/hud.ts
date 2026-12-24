@@ -79,7 +79,7 @@ export class GameUI {
 
         <div class="overlay-panel hidden" data-gameover-panel>
           <div class="new-best-banner hidden" data-new-best>NEW BEST SCORE!</div>
-          <h2 class="game-title" style="font-size:26px;color:var(--red);">Timber!</h2>
+          <h2 class="game-title" style="font-size:26px;">Timber!</h2>
           <div class="score-summary">
             <div class="score-stat">
               <div class="score-stat-label">SCORE</div>
@@ -177,9 +177,9 @@ export class GameUI {
     this.titleMuteBtn.textContent = muted ? 'SFX: Off' : 'SFX: On';
 
     // HUD
-    this.hudScore.textContent = String(snapshot.score);
-    this.hudSub.textContent = `Best ${snapshot.bestScore} · ${snapshot.heightMeters}m`;
-    this.titleBest.textContent = `Best: ${snapshot.bestScore}`;
+    this.hudScore.textContent = `★ ${snapshot.score.toLocaleString()}`;
+    this.hudSub.textContent = `Best ${snapshot.bestScore.toLocaleString()} · ${snapshot.heightMeters}m`;
+    this.titleBest.textContent = `★ Best: ${snapshot.bestScore.toLocaleString()}`;
 
     // Panels visibility
     this.hudBar.classList.toggle(

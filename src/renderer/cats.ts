@@ -27,6 +27,10 @@ export function drawCat(
   ctx.translate(x, feetY);
   ctx.scale(player.facing * sx, sy);
 
+  // Warm cream-gold outer rim glow so Ollie & all cats pop crisply against dark pine
+  ctx.shadowColor = 'rgba(255, 236, 178, 0.72)';
+  ctx.shadowBlur = 9;
+
   // Star-topper jetpack behind cat when active
   if (player.jetpackTimer > 0) {
     drawJetpackPack(ctx, player.tailPhase);
@@ -42,7 +46,7 @@ export function drawCat(
   ctx.moveTo(-11, -13);
   ctx.bezierCurveTo(-24, -14 + tailWag, -27, -30 + tailWag, -18, -33 + tailWag * 0.7);
   ctx.stroke();
-  ctx.strokeStyle = '#1b1a1f';
+  ctx.strokeStyle = profile.id === 'ollie' || profile.id === 'tuxedo' ? '#f5e6be' : '#261e1a';
   ctx.lineWidth = 1.6;
   ctx.stroke();
   ctx.restore();
@@ -86,9 +90,11 @@ export function drawCat(
     ctx.stroke();
   }
 
-  // Crayon outline on body
-  ctx.strokeStyle = '#1d1c22';
-  ctx.lineWidth = 2;
+  // Crayon outline on body (warm cream rim on dark cats for midnight pine readability)
+  const rimStroke =
+    profile.id === 'ollie' || profile.id === 'tuxedo' ? '#f5e6be' : '#2a221d';
+  ctx.strokeStyle = rimStroke;
+  ctx.lineWidth = 2.1;
   ctx.beginPath();
   ctx.ellipse(0, -18, 15, 14, 0, 0, Math.PI * 2);
   ctx.stroke();
@@ -155,8 +161,10 @@ export function drawCat(
   }
 
   // Head outline
-  ctx.strokeStyle = '#1d1c22';
-  ctx.lineWidth = 2;
+  const headRim =
+    profile.id === 'ollie' || profile.id === 'tuxedo' ? '#f5e6be' : '#2a221d';
+  ctx.strokeStyle = headRim;
+  ctx.lineWidth = 2.1;
   ctx.beginPath();
   ctx.ellipse(0, headY, 14.5, 12.5, 0, 0, Math.PI * 2);
   ctx.stroke();
@@ -218,7 +226,8 @@ function drawEar(
   profile: CatProfile
 ): void {
   ctx.fillStyle = profile.furPrimary;
-  ctx.strokeStyle = '#1d1c22';
+  ctx.strokeStyle =
+    profile.id === 'ollie' || profile.id === 'tuxedo' ? '#f5e6be' : '#2a221d';
   ctx.lineWidth = 1.9;
   ctx.lineJoin = 'round';
   ctx.beginPath();

@@ -3,7 +3,7 @@ import type { GameEngine } from '../game/engine';
 import type { Hazard, Particle, Platform, PowerUp } from '../game/types';
 import { renderBackground } from './background';
 import { drawCat } from './cats';
-import { crayonLine, crayonPill, crayonStar } from './crayon';
+import { crayonStar } from './crayon';
 
 export class GameRenderer {
   private canvas: HTMLCanvasElement;
@@ -86,10 +86,10 @@ export class GameRenderer {
       ctx.globalAlpha = alpha;
       ctx.font = '800 18px "Comic Sans MS", "Chalkboard SE", cursive, sans-serif';
       ctx.textAlign = 'center';
-      ctx.strokeStyle = '#fbf6e9';
+      ctx.strokeStyle = '#0d192e';
       ctx.lineWidth = 4;
       ctx.strokeText(ft.text, ft.x, ft.y);
-      ctx.fillStyle = ft.color;
+      ctx.fillStyle = '#fae18c';
       ctx.fillText(ft.text, ft.x, ft.y);
       ctx.restore();
     }
@@ -103,51 +103,217 @@ export class GameRenderer {
     ctx.globalAlpha = plat.fadeAlpha;
     const bounceOffset = Math.sin(plat.bounceAnim * Math.PI) * 4;
     const y = plat.y + bounceOffset;
+    const cx = plat.x + plat.width / 2;
+    const halfW = plat.width / 2;
 
     if (plat.kind === 'standard') {
-      // Sturdy green pine branch
-      crayonPill(ctx, plat.x, y, plat.width, plat.height, '#4e9650', '#255228', plat.seed);
-      // Little pine needle tufts
-      crayonLine(ctx, plat.x + 10, y + 2, plat.x + 16, y - 3, '#2f6e33', 1.8, plat.seed + 1);
-      crayonLine(ctx, plat.x + plat.width - 14, y + 2, plat.x + plat.width - 8, y - 3, '#2f6e33', 1.8, plat.seed + 2);
+      // Ruby-red glossy crayon ornament bauble (stable platform)
+      this.drawOrnamentBauble(ctx, cx, y, halfW, {
+        bodyTop: '#e33b3b',
+        bodyBottom: '#9e1919',
+        rimFill: '#f58478',
+        rimStroke: '#ffd4a8',
+        outline: '#5e0e0e',
+        accent: 'gold-wave',
+        hasCap: true,
+      });
+    } else if (plat.kind === 'disappearing') {
+      // Mint/emerald frosted crayon ornament (one-use platform)
+      this.drawOrnamentBauble(ctx, cx, y, halfW, {
+        bodyTop: '#4cb888',
+        bodyBottom: '#267855',
+        rimFill: '#d8f7ec',
+        rimStroke: '#eefcf7',
+        outline: '#164d36',
+        accent: 'frost-snow',
+        hasCap: false,
+      });
     } else if (plat.kind === 'moving-h' || plat.kind === 'moving-v') {
-      // Festive tinsel / garland branch
-      crayonPill(ctx, plat.x, y, plat.width, plat.height, '#3d8cb8', '#1d4d6b', plat.seed);
-      // Gold tinsel zig-zag
-      ctx.strokeStyle = '#f5c43d';
+      // Subtle sparkle track for moving gold-tinsel ornament
+      ctx.save();
+      ctx.strokeStyle = 'rgba(250, 225, 140, 0.32)';
       ctx.lineWidth = 2;
+      ctx.setLineDash([4, 6]);
       ctx.beginPath();
-      for (let x = plat.x + 8; x < plat.x + plat.width - 8; x += 12) {
-        ctx.moveTo(x, y + 4);
-        ctx.lineTo(x + 6, y + plat.height - 4);
+      if (plat.kind === 'moving-h') {
+        ctx.moveTo(Math.max(12, plat.baseX - plat.moveRange + halfW), y + 10);
+        ctx.lineTo(Math.min(WORLD_WIDTH - 12, plat.baseX + plat.moveRange + halfW), y + 10);
+      } else {
+        ctx.moveTo(cx, plat.baseY - plat.moveRange + 8);
+        ctx.lineTo(cx, plat.baseY + plat.moveRange + 8);
       }
       ctx.stroke();
+      ctx.restore();
+
+      // Gold / tinsel-wrapped moving ornament
+      this.drawOrnamentBauble(ctx, cx, y, halfW, {
+        bodyTop: '#f5c43d',
+        bodyBottom: '#b87d14',
+        rimFill: '#fff0b3',
+        rimStroke: '#fff7d6',
+        outline: '#6e4708',
+        accent: 'gold-tinsel',
+        hasCap: true,
+      });
     } else if (plat.kind === 'fragile') {
-      // Dry brown twig with visible crack
-      crayonPill(ctx, plat.x, y, plat.width, plat.height - 2, '#9c6c42', '#4f331b', plat.seed);
-      const mid = plat.x + plat.width / 2;
-      ctx.strokeStyle = '#3d2410';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(mid - 3, y + 1);
-      ctx.lineTo(mid + 2, y + 7);
-      ctx.lineTo(mid - 2, y + plat.height - 3);
-      ctx.stroke();
-    } else if (plat.kind === 'disappearing') {
-      // Snow-dusted one-use branch
-      crayonPill(ctx, plat.x, y, plat.width, plat.height, '#e8f2f7', '#6c8ea3', plat.seed);
-      // Fluffy snow cap bumps
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(plat.x + 16, y + 2, 6, Math.PI, 0);
-      ctx.arc(plat.x + plat.width / 2, y + 1, 7, Math.PI, 0);
-      ctx.arc(plat.x + plat.width - 16, y + 2, 6, Math.PI, 0);
-      ctx.fill();
+      // Cracked icy-blue fragile glass ornament
+      this.drawOrnamentBauble(ctx, cx, y, halfW, {
+        bodyTop: '#7cc4e8',
+        bodyBottom: '#3e7da8',
+        rimFill: '#d6f0fc',
+        rimStroke: '#eef8ff',
+        outline: '#224b6b',
+        accent: 'cracked-glass',
+        hasCap: false,
+      });
     }
 
     if (plat.powerUp && !plat.powerUp.used) {
       this.drawPowerUp(ctx, plat.x + plat.powerUp.offsetX, y, plat.powerUp);
     }
+
+    ctx.restore();
+  }
+
+  private drawOrnamentBauble(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    topY: number,
+    halfW: number,
+    style: {
+      bodyTop: string;
+      bodyBottom: string;
+      rimFill: string;
+      rimStroke: string;
+      outline: string;
+      accent: 'gold-wave' | 'frost-snow' | 'gold-tinsel' | 'cracked-glass';
+      hasCap: boolean;
+    }
+  ): void {
+    const bowlDepth = 22;
+
+    ctx.save();
+    // Soft drop shadow on the pine tree behind the ornament
+    ctx.fillStyle = 'rgba(7, 16, 28, 0.38)';
+    ctx.beginPath();
+    ctx.ellipse(cx, topY + bowlDepth + 2, halfW * 0.88, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tilted gold ornament cap on top-right
+    if (style.hasCap) {
+      ctx.save();
+      ctx.translate(cx + halfW * 0.62, topY - 1);
+      ctx.rotate(0.45);
+      ctx.fillStyle = '#e8b942';
+      ctx.strokeStyle = '#6e4708';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-5, -6, 10, 7, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, -8, 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Rounded ornament belly (bowl silhouette)
+    const grad = ctx.createLinearGradient(cx, topY, cx, topY + bowlDepth);
+    grad.addColorStop(0, style.bodyTop);
+    grad.addColorStop(1, style.bodyBottom);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(cx - halfW, topY + 4);
+    ctx.bezierCurveTo(
+      cx - halfW,
+      topY + bowlDepth + 4,
+      cx + halfW,
+      topY + bowlDepth + 4,
+      cx + halfW,
+      topY + 4
+    );
+    ctx.closePath();
+    ctx.fill();
+
+    // Belly ornament details
+    if (style.accent === 'gold-wave') {
+      ctx.strokeStyle = '#f5d26b';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = -3; i <= 3; i++) {
+        const sx = cx + (i / 3.5) * (halfW - 6);
+        const sy = topY + 13 + (i % 2 === 0 ? -2.2 : 2.2);
+        if (i === -3) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+    } else if (style.accent === 'frost-snow') {
+      // Frosty dripping edge + tiny white snowflake dots
+      ctx.fillStyle = '#e8fbf4';
+      ctx.beginPath();
+      ctx.arc(cx - halfW * 0.45, topY + 8, 4.2, 0, Math.PI);
+      ctx.arc(cx, topY + 9, 5, 0, Math.PI);
+      ctx.arc(cx + halfW * 0.45, topY + 8, 4.2, 0, Math.PI);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(235, 255, 250, 0.85)';
+      ctx.lineWidth = 1.2;
+      for (let a = 0; a < 3; a++) {
+        const ang = (Math.PI / 3) * a;
+        ctx.beginPath();
+        ctx.moveTo(cx - Math.cos(ang) * 4, topY + 15 - Math.sin(ang) * 4);
+        ctx.lineTo(cx + Math.cos(ang) * 4, topY + 15 + Math.sin(ang) * 4);
+        ctx.stroke();
+      }
+    } else if (style.accent === 'gold-tinsel') {
+      ctx.strokeStyle = '#d93838';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      for (let x = cx - halfW + 10; x < cx + halfW - 8; x += 12) {
+        ctx.moveTo(x, topY + 8);
+        ctx.lineTo(x + 6, topY + 18);
+      }
+      ctx.stroke();
+    } else if (style.accent === 'cracked-glass') {
+      ctx.strokeStyle = '#eef8ff';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(cx - 4, topY + 4);
+      ctx.lineTo(cx + 3, topY + 11);
+      ctx.lineTo(cx - 3, topY + 16);
+      ctx.lineTo(cx + 2, topY + 21);
+      ctx.stroke();
+    }
+
+    // Belly outline
+    ctx.strokeStyle = style.outline;
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.moveTo(cx - halfW, topY + 4);
+    ctx.bezierCurveTo(
+      cx - halfW,
+      topY + bowlDepth + 4,
+      cx + halfW,
+      topY + bowlDepth + 4,
+      cx + halfW,
+      topY + 4
+    );
+    ctx.stroke();
+
+    // Crisp flat-ish oval top landing ledge (100% readable on mobile)
+    ctx.fillStyle = style.rimFill;
+    ctx.strokeStyle = style.rimStroke;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(cx, topY + 4, halfW, 5.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glossy specular highlight on the rim
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(cx - halfW * 0.35, topY + 3, halfW * 0.32, 1.8, 0, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.restore();
   }
