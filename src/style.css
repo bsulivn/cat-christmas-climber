@@ -1,3 +1,19 @@
+@font-face {
+  font-family: "Christmas Mallow";
+  src: url('./assets/fonts/christmas-mallow.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Christmas Mallow";
+  src: url('./assets/fonts/christmas-mallow-italic.ttf') format('truetype');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
 :root {
   --cream: #fff2cf;
   --gold: #ffda86;
@@ -126,16 +142,18 @@ button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
 
 .game-title {
   margin: 1cqw 0;
-  font-size: 9cqw;
-  line-height: 1.04;
-  letter-spacing: -0.04em;
+  font-family: "Christmas Mallow", var(--font);
+  font-weight: 400;
+  font-size: 10.5cqw;
+  line-height: 1.06;
+  letter-spacing: 0.02em;
   text-shadow: 0 3px #071324, 0 0 18px #ffc76638;
 }
 
 .game-title em {
   color: var(--gold);
-  font-size: 1.32em;
-  font-style: normal;
+  font-size: 1.24em;
+  font-style: italic;
 }
 
 .game-subtitle { margin: 4cqw 0 2cqw; font-size: max(13px, 3.6cqw); }
