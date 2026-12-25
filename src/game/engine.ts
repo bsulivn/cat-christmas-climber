@@ -239,7 +239,14 @@ export class GameEngine {
       this.originY
     );
     if (newPlats.length > 0) this.platforms.push(...newPlats);
-    if (newHazards.length > 0) this.hazards.push(...newHazards);
+    if (newHazards.length > 0) {
+      // Skip spawning hazards right above the player during/just after a star boost
+      const filteredHazards =
+        this.player.jetpackTimer > 0 || this.player.invincibleTimer > 0
+          ? newHazards.filter((h) => h.y < this.player.y - 420)
+          : newHazards;
+      this.hazards.push(...filteredHazards);
+    }
 
     // Cull entities below camera
     const cullY = this.cameraY + this.viewHeight + 120;
@@ -305,7 +312,7 @@ export class GameEngine {
         }
         if (plat.powerUp.kind === 'jetpack') {
           this.player.jetpackTimer = JETPACK_DURATION;
-          this.player.invincibleTimer = JETPACK_DURATION + 0.5;
+          this.player.invincibleTimer = JETPACK_DURATION + 1.1;
           this.player.vy = JETPACK_VELOCITY;
           this.player.squash = -0.22;
           this.bonusScore += JETPACK_BONUS_SCORE;
