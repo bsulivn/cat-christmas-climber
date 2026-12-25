@@ -1,6 +1,4 @@
-import { INK } from '../renderer/art';
-
-// Hand-lettered storybook numerals on a 36px cap height.
+// Hand-lettered on the 36px cap height of the reference score.
 const glyphs: Record<string, string> = {
   '0': 'M13 2 C0 1 -2 34 12 34 C26 35 26 3 13 2Z',
   '1': 'M3 8 L10 2 L11 33 M5 33 Q10 32 15 33',
@@ -15,40 +13,31 @@ const glyphs: Record<string, string> = {
   ',': 'M3 32 Q8 32 3 40',
 };
 
-export function paintScore(canvas: HTMLCanvasElement, score: number): void {
+export function paintScore(canvas: HTMLCanvasElement, score: number) {
   const label = score.toLocaleString('en-US');
   if (canvas.textContent === label) return;
   canvas.textContent = label;
   canvas.setAttribute('aria-label', `Score ${label}`);
-
-  const advance = (char: string) => (char === ',' ? 13 : char === '1' ? 22 : 29);
-  const totalWidth = 10 + Array.from(label).reduce((w, c) => w + advance(c), 0);
-  canvas.width = totalWidth * 2;
-  canvas.height = 96;
-
+  const advance = (char: string) => char === ',' ? 12 : char === '1' ? 21 : 28;
+  canvas.width = (4 + Array.from(label).reduce((w, c) => w + advance(c), 0)) * 2;
+  canvas.height = 92;
   const ctx = canvas.getContext('2d')!;
   ctx.scale(2, 2);
-  ctx.translate(5, 5);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  const fillGrad = ctx.createLinearGradient(0, 0, 0, 36);
-  fillGrad.addColorStop(0, '#fff9dc');
-  fillGrad.addColorStop(0.55, '#ffe087');
-  fillGrad.addColorStop(1, '#f2b846');
-
+  ctx.translate(2, 2);
+  ctx.lineWidth = 5.2;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#ffe3a3';
   for (const char of label) {
-    const path = new Path2D(glyphs[char]);
-    // Crisp dark midnight-ink storybook outline
-    ctx.lineWidth = 9.5;
-    ctx.strokeStyle = INK;
-    ctx.stroke(path);
-
-    // Warm cream-to-gold hand-lettered core stroke
-    ctx.lineWidth = 4.9;
-    ctx.strokeStyle = fillGrad;
-    ctx.stroke(path);
-
+    ctx.stroke(new Path2D(glyphs[char]));
     ctx.translate(advance(char), 0);
+  }
+  // Stable flecks across score changes, clipped to the lettering.
+  ctx.resetTransform();
+  ctx.globalCompositeOperation = 'source-atop';
+  let seed = 53;
+  for (let i = 0; i < canvas.width * canvas.height / 5; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    ctx.fillStyle = seed & 1 ? '#fffbe899' : '#86492259';
+    ctx.fillRect((seed >>> 8) % canvas.width, (seed >>> 18) % canvas.height, 2, 2);
   }
 }
