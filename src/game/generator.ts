@@ -153,6 +153,8 @@ export function generateUpTo(
         kind: hazardKind,
         x: hx,
         y: nextY - 64,
+        prevX: hx,
+        prevY: nextY - 64,
         radius: 17,
         baseX: hx,
         baseY: nextY - 64,
@@ -162,6 +164,10 @@ export function generateUpTo(
         seed: rng() * 1000,
         defeated: false,
         defeatVy: 0,
+        rotation: 0,
+        prevRotation: 0,
+        fadeAlpha: 1,
+        prevFadeAlpha: 1,
       });
       state.lastHazardY = nextY;
     }
@@ -214,6 +220,7 @@ function maybeCreatePowerUp(
     offsetX: platformWidth * 0.25 + rng() * (platformWidth * 0.5),
     used: false,
     anim: 0,
+    prevAnim: 0,
   };
 }
 
@@ -235,6 +242,8 @@ function makePlatform(
     id,
     x,
     y,
+    prevX: x,
+    prevY: y,
     width,
     height: PLATFORM_HEIGHT,
     kind,
@@ -246,7 +255,13 @@ function makePlatform(
     movePhase: rng() * Math.PI * 2,
     broken: false,
     fadeAlpha: 1,
+    prevFadeAlpha: 1,
     bounceAnim: 0,
+    bounceOffset: 0,
+    prevBounceOffset: 0,
+    bounceVel: 0,
+    breakProgress: 0,
+    prevBreakProgress: 0,
     powerUp: null,
   };
 }

@@ -34,6 +34,15 @@ export interface Platform {
   fadeAlpha: number;
   bounceAnim: number; // 0..1 compression animation
   powerUp: PowerUp | null;
+  // Interpolation & spring-damped motion state
+  prevX?: number;
+  prevY?: number;
+  bounceOffset?: number;
+  prevBounceOffset?: number;
+  bounceVel?: number;
+  prevFadeAlpha?: number;
+  breakProgress?: number;
+  prevBreakProgress?: number;
 }
 
 export interface PowerUp {
@@ -41,6 +50,7 @@ export interface PowerUp {
   offsetX: number; // relative to platform left
   used: boolean;
   anim: number; // 0..1
+  prevAnim?: number;
 }
 
 export interface Hazard {
@@ -57,6 +67,13 @@ export interface Hazard {
   seed: number;
   defeated: boolean;
   defeatVy: number;
+  // Interpolation & expressive motion state
+  prevX?: number;
+  prevY?: number;
+  rotation?: number;
+  prevRotation?: number;
+  fadeAlpha?: number;
+  prevFadeAlpha?: number;
 }
 
 export interface Particle {
@@ -72,6 +89,15 @@ export interface Particle {
   rotation: number;
   vRot: number;
   shape: 'dot' | 'splinter' | 'star' | 'snow';
+  // Interpolation & tailored particle motion
+  prevX?: number;
+  prevY?: number;
+  prevRotation?: number;
+  prevAlpha?: number;
+  gravity?: number;
+  drag?: number;
+  scaleFrom?: number;
+  scaleTo?: number;
 }
 
 export interface FloatingText {
@@ -81,6 +107,18 @@ export interface FloatingText {
   color: string;
   life: number;
   maxLife: number;
+  // Interpolation & elastic motion
+  originY?: number;
+  prevX?: number;
+  prevY?: number;
+  prevLife?: number;
+}
+
+export interface BoostTrailPoint {
+  x: number;
+  y: number;
+  age: number;
+  maxAge: number;
 }
 
 export interface Player {
@@ -97,6 +135,21 @@ export interface Player {
   squash: number; // >0 squash on land, <0 stretch on launch
   pose: 'jump' | 'fall' | 'boost';
   tailPhase: number;
+  // Interpolation & secondary animation state
+  prevX?: number;
+  prevY?: number;
+  facingScale?: number;
+  prevFacingScale?: number;
+  facingVel?: number;
+  tilt?: number;
+  prevTilt?: number;
+  tiltVel?: number;
+  squashVel?: number;
+  prevSquash?: number;
+  fallBlend?: number;
+  prevFallBlend?: number;
+  boostBlend?: number;
+  prevBoostBlend?: number;
 }
 
 export interface InputState {

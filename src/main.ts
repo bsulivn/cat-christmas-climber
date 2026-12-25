@@ -156,25 +156,29 @@ function start(art: Artwork) {
     }
   });
 
-  // Auto-pause if user switches apps/tabs on mobile
+  let lastTime = performance.now();
+  let lastHudScore = -1;
+
+  // Auto-pause if user switches apps/tabs on mobile; reset clock on return
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && engine.mode === 'playing') {
-      engine.pause();
-      syncUI();
+    if (document.hidden) {
+      if (engine.mode === 'playing') {
+        engine.pause();
+        syncUI();
+      }
+    } else {
+      lastTime = performance.now();
     }
   });
 
   handleResize();
   syncUI();
 
-  let lastTime = performance.now();
-  let lastHudScore = -1;
-
   function frame(now: number): void {
-    const dt = (now - lastTime) / 1000;
+    const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
     lastTime = now;
 
-    engine.update(dt, input.getInputState());
+    engine.update(dt, input.getInputState(dt));
     renderer.render(engine);
 
     const snap = engine.getSnapshot();
