@@ -24,6 +24,7 @@ const pickups = {
 export class GameRenderer {
   private ctx: CanvasRenderingContext2D;
   private background: PineBackground;
+  private theme: Theme;
   private scale = 1;
   private viewHeight = 700;
 
@@ -31,10 +32,12 @@ export class GameRenderer {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Could not initialize 2D canvas context');
     this.ctx = ctx;
+    this.theme = theme;
     this.background = new PineBackground(art, theme);
   }
 
   setTheme(theme: Theme): void {
+    this.theme = theme;
     this.background = new PineBackground(this.art, theme);
   }
 
@@ -139,7 +142,7 @@ export class GameRenderer {
     }
 
     for (const hazard of engine.hazards) {
-      this.drawHazard(ctx, hazard, alpha);
+      this.drawHazard(ctx, hazard, alpha, renderTime);
     }
 
     // Silky Star Boost ribbon trail behind the cat
@@ -413,7 +416,12 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  private drawHazard(ctx: CanvasRenderingContext2D, hazard: Hazard, alpha: number) {
+  private drawHazard(
+    ctx: CanvasRenderingContext2D,
+    hazard: Hazard,
+    alpha: number,
+    time: number
+  ) {
     const cookie = hazard.kind === 'gingerbread';
     const image =
       this.art.sprites[cookie ? 'hazard-gingerbread' : 'hazard-ornament'];
@@ -423,16 +431,52 @@ export class GameRenderer {
     const hy = lerp(hazard.prevY ?? hazard.y, hazard.y, alpha);
     const rot = lerp(hazard.prevRotation ?? 0, hazard.rotation ?? 0, alpha);
     const fade = lerp(hazard.prevFadeAlpha ?? 1, hazard.fadeAlpha ?? 1, alpha);
+    const pulse = 0.5 + 0.5 * Math.sin(time * 5.2 + hazard.seed * 1.7);
+    const snowy = this.theme === 'snowy';
 
     ctx.save();
     if (!cookie && !hazard.defeated) {
-      ctx.strokeStyle = '#f6d682';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = snowy ? '#c93838' : '#f28b7d';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(hazard.baseX, hazard.baseY - 80);
       ctx.lineTo(hx, hy - h * 0.52);
       ctx.stroke();
     }
+
+    // Soft pulsing crimson danger aura behind active hazards (readable on both Midnight & Snowy)
+    if (!hazard.defeated) {
+      const auraR = hazard.radius * (1.8 + pulse * 0.26);
+      const auraGrad = ctx.createRadialGradient(hx, hy, hazard.radius * 0.25, hx, hy, auraR);
+      if (snowy) {
+        auraGrad.addColorStop(0, `rgba(220, 28, 42, ${(0.44 + pulse * 0.14).toFixed(3)})`);
+        auraGrad.addColorStop(0.55, `rgba(214, 34, 48, ${(0.22 + pulse * 0.1).toFixed(3)})`);
+        auraGrad.addColorStop(1, 'rgba(214, 34, 48, 0)');
+      } else {
+        auraGrad.addColorStop(0, `rgba(255, 48, 56, ${(0.46 + pulse * 0.16).toFixed(3)})`);
+        auraGrad.addColorStop(0.55, `rgba(235, 32, 46, ${(0.2 + pulse * 0.1).toFixed(3)})`);
+        auraGrad.addColorStop(1, 'rgba(235, 32, 46, 0)');
+      }
+      ctx.fillStyle = auraGrad;
+      ctx.beginPath();
+      ctx.arc(hx, hy, auraR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle pulsing crimson warning halo ring
+      const ringR = hazard.radius * (cookie ? 1.2 : 1.18) + pulse * 2.2;
+      ctx.save();
+      ctx.strokeStyle = snowy
+        ? `rgba(205, 28, 40, ${(0.42 + pulse * 0.26).toFixed(3)})`
+        : `rgba(255, 86, 86, ${(0.4 + pulse * 0.28).toFixed(3)})`;
+      ctx.lineWidth = 1.75;
+      ctx.setLineDash(cookie ? [] : [5, 4]);
+      ctx.lineDashOffset = -time * 16;
+      ctx.beginPath();
+      ctx.arc(hx, hy, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.translate(hx, hy);
     ctx.rotate(rot);
     if (hazard.defeated) {
@@ -441,6 +485,71 @@ export class GameRenderer {
       ctx.globalAlpha = clamp(fade * 0.85, 0, 1);
     }
     ctx.drawImage(image, -w / 2, -h * (cookie ? 0.5 : 0.55), w, h);
+
+    // Extra crisp angry facial cues so hazards read unmistakably as threats at small phone scale
+    if (!hazard.defeated) {
+      if (cookie) {
+        // Fiery red-orange eye glints
+        const eyeY = -h * 0.255;
+        const eyeDX = w * 0.102;
+        const eyeR = Math.max(2.1, w * 0.048);
+        for (const side of [-1, 1]) {
+          ctx.fillStyle = '#ff3b2f';
+          ctx.beginPath();
+          ctx.arc(side * eyeDX, eyeY, eyeR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffe082';
+          ctx.beginPath();
+          ctx.arc(side * eyeDX - eyeR * 0.2, eyeY - eyeR * 0.2, eyeR * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Bold furrowed angry eyebrows
+        ctx.strokeStyle = '#5c1212';
+        ctx.lineCap = 'round';
+        ctx.lineWidth = Math.max(2.2, w * 0.052);
+        ctx.beginPath();
+        ctx.moveTo(-w * 0.175, -h * 0.33);
+        ctx.lineTo(-w * 0.035, -h * 0.285);
+        ctx.moveTo(w * 0.175, -h * 0.33);
+        ctx.lineTo(w * 0.035, -h * 0.285);
+        ctx.stroke();
+
+        // Pulsing crayon anger mark near upper-right temple
+        const popScale = 0.88 + pulse * 0.22;
+        const popX = w * 0.29;
+        const popY = -h * 0.36;
+        const r = Math.max(3.6, w * 0.088) * popScale;
+        ctx.save();
+        ctx.translate(popX, popY);
+        ctx.strokeStyle = snowy ? '#c81d25' : '#ff4747';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 4; i++) {
+          ctx.rotate(Math.PI / 2);
+          ctx.beginPath();
+          ctx.moveTo(r * 0.22, r * 0.72);
+          ctx.quadraticCurveTo(r * 0.28, r * 0.28, r * 0.72, r * 0.22);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else {
+        // Subtle fiery crimson eye glints on the spiky hazard ornament
+        const eyeY = -h * 0.03;
+        const eyeR = Math.max(2, w * 0.042);
+        for (const ox of [-w * 0.145, w * 0.145]) {
+          ctx.fillStyle = `rgba(255, 58, 48, ${(0.78 + pulse * 0.22).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(ox, eyeY, eyeR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fff0a8';
+          ctx.beginPath();
+          ctx.arc(ox - eyeR * 0.22, eyeY - eyeR * 0.22, eyeR * 0.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
     ctx.restore();
   }
 
