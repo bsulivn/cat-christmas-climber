@@ -1,7 +1,7 @@
 import { CAT_PROFILES } from '../game/constants';
 import type { CatId, ControlMode, GameSnapshot } from '../game/types';
 import type { Artwork } from '../renderer/art';
-import type { LeaderboardEntry } from '../storage';
+import type { LeaderboardEntry, Theme } from '../storage';
 import { paintScore } from './score';
 
 export interface UICallbacks {
@@ -10,6 +10,8 @@ export interface UICallbacks {
   onPauseToggle: () => void;
   onMuteToggle: () => void;
   onControlModeToggle: () => void;
+  onThemeToggle: () => void;
+  onLeaderboardOpen: () => void;
   onBackToTitle: () => void;
   onSubmitScore: (name: string) => void;
 }
@@ -18,12 +20,16 @@ export interface LeaderboardViewState {
   entries: LeaderboardEntry[];
   lastPlayerName: string;
   submittedEntryId: string | null;
+  board: 'loading' | 'global' | 'offline';
+  submission: 'idle' | 'saving' | 'failed';
 }
 
 export class GameUI {
   private root: HTMLElement;
   private callbacks: UICallbacks;
 
+  private themeBtns!: NodeListOf<HTMLButtonElement>;
+  private motionHints!: NodeListOf<HTMLElement>;
   private hudBar!: HTMLElement;
   private hudScore!: HTMLCanvasElement;
   private hudSub!: HTMLElement;
@@ -74,12 +80,14 @@ export class GameUI {
           <p class="game-subtitle">Choose your climber</p>
           <div class="cat-grid" data-cat-grid></div>
           <button class="primary-btn" type="button" data-play-btn>Play!</button>
-          <button class="secondary-btn" type="button" data-title-lb-btn>★ Leaderboard</button>
+          <button class="secondary-btn" type="button" data-title-lb-btn>★ Global Leaderboard</button>
+          <p class="motion-hint hidden" data-motion-hint role="status"></p>
           <div class="meta-row">
             <span data-title-best>Best: 0</span>
             <div>
-              <button class="pill-toggle" type="button" data-title-ctrl>Controls: Tilt</button>
+              <button class="pill-toggle" type="button" data-title-ctrl>Tilt + Touch</button>
               <button class="pill-toggle" type="button" data-title-mute>SFX: On</button>
+              <button class="pill-toggle" type="button" data-theme-btn></button>
             </div>
           </div>
         </div>
@@ -87,9 +95,11 @@ export class GameUI {
         <div class="overlay-panel hidden" data-pause-panel>
           <h2 class="game-title">Paused</h2>
           <p class="game-subtitle" data-hud-sub></p>
+          <p class="motion-hint hidden" data-motion-hint role="status"></p>
           <div class="settings">
             <button class="pill-toggle" type="button" data-ctrl-btn></button>
             <button class="pill-toggle" type="button" data-mute-btn></button>
+            <button class="pill-toggle" type="button" data-theme-btn></button>
           </div>
           <button class="primary-btn" type="button" data-resume-btn>Resume</button>
           <button class="secondary-btn" type="button" data-pause-title-btn>Change Cat</button>
@@ -117,15 +127,16 @@ export class GameUI {
               autocomplete="nickname"
               data-lb-input
             />
-            <button class="lb-save-btn" type="submit">Save</button>
+            <button class="lb-save-btn" type="submit">Post score</button>
           </form>
+          <div class="board-status" role="status" data-post-status></div>
           <div class="lb-section" data-go-lb-list></div>
           <button class="primary-btn" type="button" data-replay-btn>Play Again</button>
           <button class="secondary-btn" type="button" data-go-title-btn>Change Cat</button>
         </div>
 
         <div class="overlay-panel hidden" data-leaderboard-panel>
-          <h2 class="game-title">Top Climbers</h2>
+          <h2 class="game-title" data-board-title>Top Climbers</h2>
           <div class="lb-section lb-section--tall" data-modal-lb-list></div>
           <button class="primary-btn" type="button" data-lb-close-btn>Back</button>
         </div>
@@ -182,6 +193,10 @@ export class GameUI {
       this.catButtons.set(profile.id, btn);
     }
 
+    this.themeBtns = this.root.querySelectorAll('[data-theme-btn]');
+    this.motionHints = this.root.querySelectorAll('[data-motion-hint]');
+    this.themeBtns.forEach(btn => btn.addEventListener('click', this.callbacks.onThemeToggle));
+
     // Wire buttons
     this.root
       .querySelector('[data-play-btn]')!
@@ -202,6 +217,7 @@ export class GameUI {
       .querySelector('[data-title-lb-btn]')!
       .addEventListener('click', () => {
         this.showingTitleLeaderboard = true;
+        this.callbacks.onLeaderboardOpen();
         this.titlePanel.classList.add('hidden');
         this.leaderboardPanel.classList.remove('hidden');
       });
@@ -228,7 +244,9 @@ export class GameUI {
     snapshot: GameSnapshot,
     muted: boolean,
     controlMode: ControlMode,
-    lb: LeaderboardViewState
+    lb: LeaderboardViewState,
+    theme: Theme,
+    motionUnavailable: boolean
   ): void {
     // Update selected cat highlight
     for (const [id, btn] of this.catButtons) {
@@ -236,9 +254,22 @@ export class GameUI {
     }
 
     // Controls & audio labels
-    const ctrlLabel = controlMode === 'tilt' ? 'Tilt' : 'Touch';
-    this.ctrlBtn.textContent = `Controls: ${ctrlLabel}`;
-    this.titleCtrlBtn.textContent = `Controls: ${ctrlLabel}`;
+    const ctrlLabel = controlMode === 'tilt' ? 'Tilt + Touch' : motionUnavailable ? 'Retry tilt' : 'Touch only';
+    this.ctrlBtn.textContent = this.titleCtrlBtn.textContent = ctrlLabel;
+    this.motionHints.forEach(hint => {
+      hint.classList.toggle('hidden', !motionUnavailable);
+      hint.textContent = window.isSecureContext
+        ? 'Touch active. Allow motion in your browser to use tilt.'
+        : 'Touch active. Open over HTTPS to use tilt.';
+    });
+    if (document.documentElement.dataset.theme !== theme) {
+      document.documentElement.dataset.theme = theme;
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content',
+        theme === 'snowy' ? '#a1d8ff' : '#112038');
+      this.themeBtns.forEach(btn => {
+        btn.textContent = theme === 'snowy' ? 'Dark mode' : 'Light mode';
+      });
+    }
 
     const sfxLabel = muted ? 'SFX: Off' : 'SFX: On';
     this.muteBtn.textContent = sfxLabel;
@@ -266,7 +297,13 @@ export class GameUI {
     this.pausePanel.classList.toggle('hidden', snapshot.mode !== 'paused');
     this.gameOverPanel.classList.toggle('hidden', snapshot.mode !== 'gameover');
 
-    this.renderLeaderboardList(this.modalLbList, lb.entries, null);
+    const boardLabel = lb.board === 'offline' ? 'Offline · This device only'
+      : lb.board === 'loading' ? 'Loading global scores…' : 'Global Top 25';
+    if (this.showingTitleLeaderboard) {
+      this.leaderboardPanel.querySelector('[data-board-title]')!.textContent = boardLabel;
+      this.renderLeaderboardList(this.modalLbList, lb.entries, null);
+      this.modalLbList.classList.toggle('hidden', lb.board === 'loading');
+    }
 
     if (snapshot.mode === 'gameover') {
       this.goScore.textContent = snapshot.score.toLocaleString();
@@ -278,6 +315,14 @@ export class GameUI {
       if (canSubmit && this.lastMode !== 'gameover') {
         this.lbNameInput.value = lb.lastPlayerName;
       }
+      const save = this.lbForm.querySelector('button')!;
+      save.disabled = lb.submission === 'saving';
+      save.textContent = save.disabled ? 'Posting…' : lb.submission === 'failed' ? 'Retry' : 'Post score';
+      this.gameOverPanel.querySelector('[data-post-status]')!.textContent =
+        lb.submission === 'failed' ? 'Post unconfirmed · Retry when online' :
+        lb.submittedEntryId ? (lb.entries.some(e => e.id === lb.submittedEntryId)
+          ? 'Posted · Global Top 25' : 'Posted · Outside the top 25') : boardLabel;
+      this.goLbList.classList.toggle('hidden', lb.board === 'loading' || lb.submission === 'failed');
       this.renderLeaderboardList(this.goLbList, lb.entries, lb.submittedEntryId);
     }
 

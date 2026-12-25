@@ -109,6 +109,9 @@ button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
   position: relative;
   margin: auto;
   width: 88%;
+  max-height: 96%;
+  overflow-y: auto;
+  touch-action: pan-y;
   pointer-events: auto;
   text-align: center;
   padding: 6cqw 4.5cqw 4cqw;
@@ -124,8 +127,8 @@ button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
   content: "";
   position: absolute;
   width: 12cqw;
-  height: 12cqw;
-  top: -6cqw;
+  height: 6cqw;
+  top: 0.5cqw;
   left: calc(50% - 6cqw);
   background: url('/assets/sprites/hud-star.png') center / contain no-repeat;
   filter: drop-shadow(0 0 9px #ffc25799);
@@ -210,7 +213,7 @@ button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
 .meta-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: space-evenly;
   flex-wrap: wrap;
   gap: 4px;
   color: var(--gold);
@@ -239,23 +242,10 @@ button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
   [data-title-panel] { margin-top: 8dvh; }
 }
 
-@media (min-aspect-ratio: 53/100) {
-  [data-title-panel] { margin-block: auto; }
-  [data-title-panel] .game-title { font-size: 11.5cqw; }
-  [data-title-panel] .game-subtitle { margin: 1.8cqw 0 2.2cqw; }
-  .cat-grid { gap: 2.2cqw; margin-bottom: 2.4cqw; }
-  .cat-card { padding: 1.6cqw 1.6cqw 1.8cqw; }
-  .cat-card canvas { max-height: 14.5dvh; }
-}
-
 @media (max-height: 520px) {
   .ui-frame { width: min(100%, 74dvh); }
-  [data-title-panel] { margin-block: auto; }
   .overlay-panel { padding-block: 4cqw 2cqw; }
-  .game-subtitle, .meta-row { margin: 1cqw 0; }
   .game-title { font-size: 9.5cqw; }
-  .cat-grid { margin-bottom: 1cqw; }
-  .pill-toggle { padding: 3px 5px; }
 }
 
 /* Leaderboard */
@@ -371,4 +361,56 @@ input.lb-input:focus {
   font-size: 15px;
   padding: 14px 8px;
   color: rgba(253, 243, 212, 0.7);
+}
+
+.motion-hint, .board-status { font: 400 17px/1.2 var(--font); margin: 6px 0; }
+.meta-row > div { display: flex; gap: 4px; }
+
+:root[data-theme="snowy"] {
+  --cream: #102c50;
+  --gold: #a52628;
+  background: #b3dfff;
+  color-scheme: light;
+}
+[data-theme="snowy"] body { background: radial-gradient(ellipse, #fffdf4, #badfff); }
+[data-theme="snowy"] .overlay-panel {
+  background: linear-gradient(160deg,#fffdf6f5,#e7f6ffef 65%,#d5edfbf5);
+  border-color: #fff8ce;
+  box-shadow: 0 12px 32px #12375655, inset 0 0 0 2px #89b8d4;
+}
+[data-theme="snowy"] .game-title { text-shadow: 0 2px #fff; }
+[data-theme="snowy"] .cat-card { background: #fff9; border-color: #9bbfd4; }
+[data-theme="snowy"] .cat-card[aria-pressed="true"] {
+  background: #fff1d2;
+  border-color: #bb3933;
+  box-shadow: 0 0 0 1px #bb3933;
+}
+[data-theme="snowy"] .primary-btn { color: #fff9e6; border-color: #ffce7c; }
+[data-theme="snowy"] :is(.secondary-btn,.pill-toggle) { background: #fff9; border-color: #8fb7d0; }
+[data-theme="snowy"] .hud-bar { background: linear-gradient(#e2f6ffb8, transparent); }
+[data-theme="snowy"] .hud-score, [data-theme="snowy"] .pause-btn {
+  filter: drop-shadow(0 1px 2px #fffd);
+}
+[data-theme="snowy"] .hud-score canvas, [data-theme="snowy"] .pause-btn img {
+  filter: brightness(0) saturate(100%) invert(15%) sepia(75%) saturate(860%) hue-rotate(176deg);
+}
+[data-theme="snowy"] .lb-section { background: #163659; }
+
+@media (max-height: 750px), (min-aspect-ratio: 53/100) {
+  [data-title-panel] { margin-block: auto; padding-block: 5cqw 2.5cqw; }
+  [data-title-panel] .game-title { font-size: 10cqw; line-height: 1; }
+  [data-title-panel] .game-subtitle { margin: 1cqw 0 2cqw; font-size: 5cqw; }
+  .cat-card canvas { max-height: 12dvh; }
+  .cat-card { gap: 0.5cqw; padding: 1cqw; }
+  .meta-row { margin-top: 1.5cqw; }
+  .pill-toggle { padding: 1.3cqw 1.7cqw; }
+  .cat-grid { gap: 1.5cqw; margin-bottom: 1.5cqw; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  [data-title-panel] .game-title { font-size: 7cqw; }
+  [data-title-panel] .game-title br { display: none; }
+  [data-title-panel] .game-title em::before { content: ' '; }
+  .cat-grid { grid-template-columns: repeat(4, minmax(0,1fr)); }
+  .cat-name { font-size: 3.4cqw; }
+  .primary-btn, .secondary-btn { padding: 1.2cqw; margin: 0.8cqw 0; }
 }

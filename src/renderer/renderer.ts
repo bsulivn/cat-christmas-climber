@@ -1,3 +1,4 @@
+import type { Theme } from '../storage';
 import { WORLD_WIDTH } from '../game/constants';
 import type { GameEngine } from '../game/engine';
 import {
@@ -26,11 +27,15 @@ export class GameRenderer {
   private scale = 1;
   private viewHeight = 700;
 
-  constructor(private canvas: HTMLCanvasElement, private art: Artwork) {
+  constructor(private canvas: HTMLCanvasElement, private art: Artwork, theme: Theme) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Could not initialize 2D canvas context');
     this.ctx = ctx;
-    this.background = new PineBackground(art);
+    this.background = new PineBackground(art, theme);
+  }
+
+  setTheme(theme: Theme): void {
+    this.background = new PineBackground(this.art, theme);
   }
 
   resize(cssWidth: number, cssHeight: number): number {

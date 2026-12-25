@@ -2,8 +2,19 @@ import { WORLD_WIDTH } from '../game/constants';
 import { clamp, damp } from '../game/motion';
 import type { ControlMode, InputState } from '../game/types';
 
-interface DeviceOrientationEventiOS extends DeviceOrientationEvent {
-  requestPermission?: () => Promise<'granted' | 'denied'>;
+type MotionPermission = { requestPermission?: () => Promise<'granted' | 'denied'> };
+
+function screenAngle(): number {
+  // WebKit can report a desktop screen angle for a portrait phone viewport.
+  const angle = window.orientation ?? window.screen?.orientation?.angle ?? 0;
+  return (angle + 360) % 360;
+}
+
+// The screen's horizontal axis rotates with the device.
+export function screenTilt(gamma: number | null, beta: number | null, angle: number): number | null {
+  const axis = angle === 90 || angle === 270 ? beta : gamma;
+  if (axis === null || !Number.isFinite(axis)) return null;
+  return angle === 180 || angle === 270 ? -axis : axis;
 }
 
 interface ActivePointer {
@@ -23,7 +34,11 @@ export class InputController {
   private keys = new Set<string>();
   private rawTiltSteer = 0;
   private smoothedTiltSteer = 0;
-  private tiltSupported = false;
+  private lastOrientation = -Infinity;
+  private lastTilt = -Infinity;
+  private permissionPending?: Promise<ControlMode>;
+  private noDataTimer?: ReturnType<typeof setTimeout>;
+  private motionUnavailable = false;
   private tiltListening = false;
   private activePointers: ActivePointer[] = [];
   private lastSampleTime = 0;
@@ -33,7 +48,8 @@ export class InputController {
   constructor(
     canvas: HTMLCanvasElement,
     initialMode: ControlMode,
-    clientXToWorldX: (clientX: number) => number
+    clientXToWorldX: (clientX: number) => number,
+    private onMotionChange: () => void = () => {}
   ) {
     this.canvas = canvas;
     this.controlMode = initialMode;
@@ -46,64 +62,89 @@ export class InputController {
     return this.controlMode;
   }
 
+  isMotionUnavailable(): boolean {
+    return this.motionUnavailable;
+  }
+
   setControlMode(mode: ControlMode): void {
     this.controlMode = mode;
-    if (mode === 'tilt') {
-      this.startTiltListener();
-    } else {
-      this.rawTiltSteer = 0;
-      this.smoothedTiltSteer = 0;
+    this.motionUnavailable = false;
+    if (mode === 'touch') {
+      clearTimeout(this.noDataTimer);
+      window.removeEventListener('deviceorientation', this.handleDeviceOrientation);
+      window.removeEventListener('devicemotion', this.handleDeviceMotion);
+      this.tiltListening = false;
+      this.resetTilt();
     }
   }
 
-  /**
-   * Requests iOS 13+ DeviceOrientationEvent permission cleanly inside a user tap.
-   * Falls back to 'touch' mode if permission is denied or unavailable.
-   */
-  async requestMotionPermissionIfNeeded(): Promise<ControlMode> {
-    if (this.controlMode !== 'tilt') {
-      return this.controlMode;
-    }
+  private resetTilt(): void {
+    this.rawTiltSteer = this.smoothedTiltSteer = 0;
+    this.lastOrientation = this.lastTilt = -Infinity;
+  }
 
-    if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) {
-      this.controlMode = 'touch';
-      return 'touch';
-    }
+  // Call directly from the Play or Tilt tap, before any await or audio setup.
+  requestMotionPermissionIfNeeded(): Promise<ControlMode> {
+    if (this.controlMode === 'touch' || this.tiltListening) return Promise.resolve(this.controlMode);
+    return this.permissionPending ??= this.enableTilt().finally(() => { this.permissionPending = undefined; });
+  }
 
-    const DOE = DeviceOrientationEvent as unknown as DeviceOrientationEventiOS;
-    if (typeof DOE.requestPermission === 'function') {
-      try {
-        const result = await DOE.requestPermission();
-        if (result === 'granted') {
-          this.startTiltListener();
-          return 'tilt';
-        }
-        this.controlMode = 'touch';
-        return 'touch';
-      } catch {
-        this.controlMode = 'touch';
-        return 'touch';
+  private async enableTilt(): Promise<ControlMode> {
+    const orientation = window.DeviceOrientationEvent as MotionPermission | undefined;
+    const motion = window.DeviceMotionEvent as MotionPermission | undefined;
+    const api = orientation?.requestPermission ? orientation : motion;
+    try {
+      if (window.isSecureContext === false || (!orientation && !motion) ||
+          (api?.requestPermission && await api.requestPermission() !== 'granted')) {
+        return this.fallbackToTouch();
       }
+    } catch {
+      return this.fallbackToTouch();
     }
-
-    // Android / non-iOS browsers
-    this.startTiltListener();
+    if (this.controlMode === 'touch') return 'touch';
+    this.tiltListening = true;
+    window.addEventListener('deviceorientation', this.handleDeviceOrientation);
+    window.addEventListener('devicemotion', this.handleDeviceMotion);
+    // Some browsers expose both APIs but send only null readings.
+    this.noDataTimer = setTimeout(() => {
+      if (this.lastTilt === -Infinity) this.fallbackToTouch();
+    }, 2500);
     return 'tilt';
   }
 
-  private startTiltListener(): void {
-    if (this.tiltListening || typeof window === 'undefined') return;
-    this.tiltListening = true;
-    window.addEventListener('deviceorientation', this.handleDeviceOrientation, true);
+  private fallbackToTouch(): ControlMode {
+    this.setControlMode('touch');
+    this.motionUnavailable = true;
+    this.onMotionChange();
+    return 'touch';
   }
 
   private handleDeviceOrientation = (e: DeviceOrientationEvent): void => {
-    if (e.gamma === null || !Number.isFinite(e.gamma)) return;
-    this.tiltSupported = true;
-    // gamma is left/right tilt in degrees [-90, 90]
+    const tilt = screenTilt(e.gamma, e.beta, screenAngle());
+    if (tilt === null) return;
+    this.lastOrientation = performance.now();
+    this.applyTilt(tilt);
+  };
+
+  private handleDeviceMotion = (e: DeviceMotionEvent): void => {
+    // Use gravity when the browser supplies motion but no usable orientation.
+    if (performance.now() - this.lastOrientation < 350) return;
+    const gravity = e.accelerationIncludingGravity;
+    if (!gravity) return;
+    const { x, y, z } = gravity;
+    const axis = screenTilt(x, y === null ? null : -y, screenAngle());
+    if (axis === null) return;
+    // Face-up gravity is negative on iOS and positive on Android.
+    const sign = z !== null && Math.abs(z) > 1 ? -Math.sign(z) :
+      (typeof (window.DeviceMotionEvent as MotionPermission | undefined)?.requestPermission === 'function' ? 1 : -1);
+    this.applyTilt(Math.asin(clamp(sign * axis / 9.81, -1, 1)) * 180 / Math.PI);
+  };
+
+  private applyTilt(g: number): void {
+    if (this.lastTilt === -Infinity) clearTimeout(this.noDataTimer);
+    this.lastTilt = performance.now();
     const deadzone = 2.2;
     const maxTilt = 26;
-    const g = e.gamma;
     if (Math.abs(g) < deadzone) {
       this.rawTiltSteer = 0;
     } else {
@@ -124,6 +165,7 @@ export class InputController {
     window.addEventListener('pointermove', this.handlePointerMove);
     window.addEventListener('pointerup', this.handlePointerUp);
     window.addEventListener('pointercancel', this.handlePointerUp);
+    window.addEventListener('lostpointercapture', this.handlePointerUp);
     window.addEventListener('blur', this.clearPointers);
   }
 
@@ -173,6 +215,8 @@ export class InputController {
 
   private clearPointers = (): void => {
     this.activePointers = [];
+    this.keys.clear();
+    this.resetTilt();
   };
 
   /**
@@ -187,6 +231,7 @@ export class InputController {
       this.lastSampleTime = now;
     }
 
+    if (this.lastTilt !== -Infinity && performance.now() - this.lastTilt > 750) this.resetTilt();
     // Smooth tilt with responsive low-pass filter to eliminate gyro micro-jitter
     this.smoothedTiltSteer = damp(this.smoothedTiltSteer, this.rawTiltSteer, 22, dt);
     if (Math.abs(this.smoothedTiltSteer) < 0.004 && this.rawTiltSteer === 0) {
@@ -214,7 +259,7 @@ export class InputController {
     }
 
     // Tilt mode when active and receiving gyro data
-    if (this.controlMode === 'tilt' && this.tiltSupported) {
+    if (this.controlMode === 'tilt') {
       return { steer: this.smoothedTiltSteer, dragTargetX: null };
     }
 

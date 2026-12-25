@@ -12,11 +12,14 @@ import {
   loadLastPlayerName,
   loadLeaderboard,
   loadMuted,
+  loadTheme,
   loadSelectedCat,
   saveBestScore,
   saveControlMode,
   saveMuted,
   saveSelectedCat,
+  saveTheme,
+  type LeaderboardEntry,
 } from './storage';
 import { GameUI } from './ui/hud';
 
@@ -31,22 +34,35 @@ loadArtwork().then(start, (error) => {
 
 function start(art: Artwork) {
   const sound = new SoundManager(loadMuted());
-  const renderer = new GameRenderer(canvas, art);
-  const input = new InputController(canvas, loadControlMode(), (clientX) =>
-    renderer.clientXToWorldX(clientX)
+  let theme = loadTheme();
+  const renderer = new GameRenderer(canvas, art, theme);
+  const input = new InputController(
+    canvas, loadControlMode(), x => renderer.clientXToWorldX(x), syncUI
   );
 
-  let leaderboardEntries = loadLeaderboard();
+  let leaderboardEntries: LeaderboardEntry[] = [];
   let submittedEntryId: string | null = null;
-  let submittingScore = false;
+  let submission: 'idle' | 'saving' | 'failed' = 'idle';
+  let board: 'loading' | 'global' | 'offline' = 'loading';
+  let runId = '';
+  let requestVersion = 0;
 
-  const refreshLeaderboard = () => {
-    void fetchSharedLeaderboard().then((entries) => {
+  async function refreshLeaderboard() {
+    const version = ++requestVersion;
+    board = 'loading';
+    syncUI();
+    try {
+      const entries = await fetchSharedLeaderboard();
+      if (version !== requestVersion) return;
       leaderboardEntries = entries;
-      syncUI();
-    });
-  };
-  refreshLeaderboard();
+      board = 'global';
+    } catch {
+      if (version !== requestVersion) return;
+      leaderboardEntries = loadLeaderboard();
+      board = 'offline';
+    }
+    syncUI();
+  }
 
   const engine = new GameEngine(loadBestScore(), loadSelectedCat(), {
     onBounce: () => sound.playBounce(),
@@ -63,8 +79,7 @@ function start(art: Artwork) {
       if (score > loadBestScore()) {
         saveBestScore(score);
       }
-      syncUI();
-      refreshLeaderboard();
+      void refreshLeaderboard();
     },
   });
 
@@ -75,10 +90,13 @@ function start(art: Artwork) {
       syncUI();
     },
     onPlay: async () => {
+      const permission = input.requestMotionPermissionIfNeeded();
       sound.unlock();
+      await permission;
       submittedEntryId = null;
-      const resolvedMode = await input.requestMotionPermissionIfNeeded();
-      saveControlMode(resolvedMode);
+      submission = 'idle';
+      runId = crypto.randomUUID?.() ?? '';
+      requestVersion++;
       engine.startGame(engine.player.catId);
       syncUI();
     },
@@ -96,35 +114,43 @@ function start(art: Artwork) {
     onControlModeToggle: async () => {
       const next = input.getControlMode() === 'tilt' ? 'touch' : 'tilt';
       input.setControlMode(next);
-      if (next === 'tilt') {
-        const resolved = await input.requestMotionPermissionIfNeeded();
-        saveControlMode(resolved);
-      } else {
-        saveControlMode(next);
-      }
+      // Remember deliberate choices only. A denied prompt isn't an opt-out.
+      saveControlMode(next);
+      if (next === 'tilt') await input.requestMotionPermissionIfNeeded();
       syncUI();
     },
+    onThemeToggle: () => {
+      theme = theme === 'midnight' ? 'snowy' : 'midnight';
+      saveTheme(theme);
+      renderer.setTheme(theme);
+      syncUI();
+    },
+    onLeaderboardOpen: refreshLeaderboard,
     onBackToTitle: () => {
       submittedEntryId = null;
       engine.resetWorld(engine.player.catId, 'title');
       syncUI();
     },
     onSubmitScore: async (name: string) => {
-      if (submittedEntryId !== null || submittingScore) return;
-      submittingScore = true;
+      if (submittedEntryId !== null || submission === 'saving') return;
+      const version = ++requestVersion;
+      submission = 'saving';
+      syncUI();
       try {
         const snap = engine.getSnapshot();
-        const { entry, entries } = await submitSharedScore(
-          name,
-          snap.score,
-          snap.catId
-        );
+        const { entry, entries } = await submitSharedScore(name, snap.score, snap.catId, runId);
+        if (version !== requestVersion) return;
         leaderboardEntries = entries;
         submittedEntryId = entry.id;
-        syncUI();
-      } finally {
-        submittingScore = false;
+        board = 'global';
+        submission = 'idle';
+      } catch {
+        if (version !== requestVersion) return;
+        submission = 'failed';
+        board = 'offline';
+        leaderboardEntries = loadLeaderboard();
       }
+      syncUI();
     },
   });
 
@@ -132,8 +158,8 @@ function start(art: Artwork) {
     ui.sync(engine.getSnapshot(), sound.isMuted(), input.getControlMode(), {
       entries: leaderboardEntries,
       lastPlayerName: loadLastPlayerName(),
-      submittedEntryId,
-    });
+      submittedEntryId, board, submission,
+    }, theme, input.isMotionUnavailable());
   }
 
   function handleResize(): void {

@@ -1,8 +1,9 @@
 import { WORLD_WIDTH } from '../game/constants';
+import type { Theme } from '../storage';
 import type { Artwork } from './art';
 
 // Centres of bulbs in the 756 × 1344 painting.
-const bulbs = [
+const midnightBulbs = [
   [275,62], [448,123], [530,179], [314,214], [408,262], [196,300],
   [459,335], [423,425], [229,460], [154,480], [374,487], [598,482],
   [257,561], [541,589], [644,647], [103,659], [328,697], [581,704],
@@ -10,13 +11,26 @@ const bulbs = [
   [241,999], [624,1056], [70,1165], [507,1166], [184,1220],
 ];
 
+// Positions on the 941 × 1672 Snowy Morning background.
+const snowyBulbs = [
+  [349,77], [409,125], [562,151], [389,298], [512,337], [621,359],
+  [288,573], [380,600], [468,609], [608,557], [194,593], [749,604],
+  [323,705], [576,680], [723,677], [122,821], [282,903], [410,862],
+  [57,1103], [150,1204], [255,1177], [648,1150], [895,1096],
+  [89,1363], [423,1356], [627,1370], [775,1319], [852,1362],
+  [228,1515], [390,1500], [666,1515], [563,1584],
+];
+
 export class PineBackground {
   private strip = document.createElement('canvas');
   private period: number;
-  private overlap = 144;
+  private overlap: number;
+  private bulbs: number[][];
 
-  constructor(private art: Artwork) {
-    const { pine } = art;
+  constructor(private art: Artwork, private theme: Theme) {
+    const pine = art.pine[theme];
+    this.bulbs = theme === 'snowy' ? snowyBulbs : midnightBulbs;
+    this.overlap = Math.round(pine.height * 144 / 1344);
     this.period = pine.height - this.overlap;
     this.strip.width = pine.width;
     this.strip.height = pine.height + this.period;
@@ -41,14 +55,15 @@ export class PineBackground {
   }
 
   draw(ctx: CanvasRenderingContext2D, camera: number, height: number, time: number) {
-    const { sprites, pine } = this.art;
+    const { sprites } = this.art;
+    const pine = this.art.pine[this.theme];
     const scale = Math.max(WORLD_WIDTH / pine.width, height / this.period);
     const top = ((this.overlap + camera * 0.23 / scale) % this.period + this.period) % this.period;
     ctx.save();
     ctx.scale(WORLD_WIDTH / pine.width, scale);
     ctx.drawImage(this.strip, 0, -top);
     ctx.globalCompositeOperation = 'lighter';
-    for (const [i, [x, y]] of bulbs.entries()) {
+    for (const [i, [x, y]] of this.bulbs.entries()) {
       const pulse = (0.5 + 0.5 * Math.sin(time * (1.6 + i % 3) + i * 23)) ** 3;
       const size = 32 + pulse * 26;
       for (const offset of [-this.period, 0, this.period]) {

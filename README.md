@@ -1,6 +1,6 @@
 # Cat Christmas Climber
 
-Climb an endless Christmas tree in the **Starry Midnight Pine** wax-crayon world. Pick Ollie, Ginger Tabby, Tuxedo or Calico. Each cat has a jump, fall and star-boost pose.
+Climb an endless Christmas tree in **Snowy Morning** or **Midnight Pine**. The game follows your device’s light or dark appearance until you choose a mode on the title or pause screen. Pick Ollie, Lil’ Son, Mia or Miss Meow. Each cat has a jump, fall and star-boost pose.
 
 ## Playing
 
@@ -10,7 +10,13 @@ Climb an endless Christmas tree in the **Starry Midnight Pine** wax-crayon world
 - Starting at 1,500 points, stomp gingerbread cookies and swinging purple ornaments from above.
 - Tap the hanging pause ornament to see your best score and height, adjust controls or mute sound effects.
 
-On mobile, tilt the phone or drag on the screen. On iOS, Play requests permission for tilt controls. On desktop, steer with the arrow keys, A and D, or a mouse drag. P and Escape toggle pause.
+On mobile, choose **Tilt + Touch** and allow motion access on Play. Press either half of the screen to override tilt, then lift your finger to resume. If motion is blocked, use **Retry tilt** on the pause screen after allowing access in your browser. **Touch only** disables the sensor. On desktop, steer with the arrow keys, A and D, or a mouse drag. P and Escape toggle pause.
+
+## Shared scores
+
+**Best** is personal to this browser. Use **Post score** after a run to share your chosen name and score on the global top 25. Cloudflare Pages hosts the API and existing LEADERBOARD KV namespace. GitHub Pages and the private playtest use the same endpoint. Updates may take time to propagate between regions. Failed submissions offer a retry and never silently publish older local scores.
+
+For isolated testing, run `npm run build` and `npx wrangler pages dev dist`. Plain Vite has no score API.
 
 ## Rebuilding the artwork
 

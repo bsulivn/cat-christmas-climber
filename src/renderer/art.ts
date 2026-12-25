@@ -46,8 +46,9 @@ function bowl(image: HTMLImageElement) {
 }
 
 export async function loadArtwork() {
-  const [pine, sprites] = await Promise.all([
+  const [midnight, snowy, sprites] = await Promise.all([
     load('./assets/bg-midnight-pine.jpg'),
+    load('./assets/bg-snowy-morning.jpg'),
     loadSprites(),
   ]);
   const platforms = {
@@ -56,5 +57,5 @@ export async function loadArtwork() {
     moving: bowl(sprites['plat-gold']),
     fragile: bowl(sprites['plat-ice']),
   };
-  return { pine, sprites, platforms, coats: createCoats(sprites) };
+  return { pine: { midnight, snowy }, sprites, platforms, coats: createCoats(sprites) };
 }

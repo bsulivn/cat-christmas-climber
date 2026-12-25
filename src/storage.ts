@@ -4,7 +4,9 @@ const KEYS = {
   BEST_SCORE: 'ccc_best_score_v1',
   CAT_ID: 'ccc_cat_id_v1',
   MUTED: 'ccc_muted_v1',
-  CONTROL_MODE: 'ccc_control_mode_v1',
+  // v1 also stored automatic fallbacks, so only trust explicit choices from v2.
+  CONTROL_MODE: 'ccc_control_mode_v2',
+  THEME: 'ccc_theme_v1',
   LEADERBOARD: 'ccc_leaderboard_v1',
   PLAYER_NAME: 'ccc_player_name_v1',
 } as const;
@@ -39,35 +41,6 @@ export function loadLeaderboard(): LeaderboardEntry[] {
   } catch {
     return [];
   }
-}
-
-export function addLeaderboardEntry(
-  rawName: string,
-  score: number,
-  catId: CatId
-): { entry: LeaderboardEntry; entries: LeaderboardEntry[] } {
-  const cleanName = rawName.trim().slice(0, 16) || 'Festive Cat';
-  saveLastPlayerName(cleanName);
-
-  const entry: LeaderboardEntry = {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    name: cleanName,
-    score: Math.max(0, Math.floor(score)),
-    catId,
-    date: Date.now(),
-  };
-
-  const entries = [...loadLeaderboard(), entry]
-    .sort((a, b) => b.score - a.score)
-    .slice(0, MAX_LEADERBOARD_ENTRIES);
-
-  try {
-    localStorage.setItem(KEYS.LEADERBOARD, JSON.stringify(entries));
-  } catch {
-    // Ignore storage errors
-  }
-
-  return { entry, entries };
 }
 
 export function loadLastPlayerName(): string {
@@ -160,4 +133,20 @@ export function saveControlMode(mode: ControlMode): void {
   } catch {
     // Ignore
   }
+}
+
+export type Theme = 'midnight' | 'snowy';
+
+export function loadTheme(): Theme {
+  try {
+    const stored = localStorage.getItem(KEYS.THEME);
+    if (stored === 'snowy' || stored === 'midnight') return stored;
+  } catch { /* Private browsing */ }
+  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'snowy' : 'midnight';
+}
+
+export function saveTheme(theme: Theme): void {
+  try {
+    localStorage.setItem(KEYS.THEME, theme);
+  } catch { /* The theme still works for this session. */ }
 }
