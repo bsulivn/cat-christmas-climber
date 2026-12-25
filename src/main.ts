@@ -1,7 +1,8 @@
 import './style.css';
 import { SoundManager } from './audio/sound';
+import { CAT_PROFILES } from './game/constants';
 import { GameEngine } from './game/engine';
-import type { CatId } from './game/types';
+import type { CatId, ControlMode } from './game/types';
 import { InputController } from './input/input';
 import { loadArtwork, type Artwork } from './renderer/art';
 import { GameRenderer } from './renderer/renderer';
@@ -10,12 +11,12 @@ import {
   loadBestScore,
   loadControlMode,
   loadLastPlayerName,
-  loadLeaderboard,
   loadMuted,
   loadTheme,
   loadSelectedCat,
   saveBestScore,
   saveControlMode,
+  saveLastPlayerName,
   saveMuted,
   saveSelectedCat,
   saveTheme,
@@ -47,6 +48,20 @@ function start(art: Artwork) {
   let runId = '';
   let requestVersion = 0;
 
+  function createRunId(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+      const r = (Math.random() * 16) | 0;
+      return (ch === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+    });
+  }
+
+  function defaultPlayerName(catId: CatId): string {
+    return CAT_PROFILES.find((c) => c.id === catId)?.name ?? 'Festive Cat';
+  }
+
   async function refreshLeaderboard() {
     const version = ++requestVersion;
     board = 'loading';
@@ -58,8 +73,44 @@ function start(art: Artwork) {
       board = 'global';
     } catch {
       if (version !== requestVersion) return;
-      leaderboardEntries = loadLeaderboard();
+      leaderboardEntries = [];
       board = 'offline';
+    }
+    syncUI();
+  }
+
+  async function postCurrentRun(customName?: string) {
+    const snap = engine.getSnapshot();
+    if (snap.score <= 0 || submission === 'saving') return;
+    if (!runId) runId = createRunId();
+    const version = ++requestVersion;
+    const explicit = customName !== undefined;
+    const trimmed = (customName ?? loadLastPlayerName()).trim().slice(0, 16);
+    if (explicit && trimmed) {
+      saveLastPlayerName(trimmed);
+    }
+    const postName = trimmed || defaultPlayerName(snap.catId);
+
+    submission = 'saving';
+    syncUI();
+    try {
+      const { entry, entries } = await submitSharedScore(
+        postName,
+        snap.score,
+        snap.catId,
+        runId,
+        Boolean(trimmed)
+      );
+      if (version !== requestVersion) return;
+      leaderboardEntries = entries;
+      submittedEntryId = entry.id;
+      board = 'global';
+      submission = 'idle';
+    } catch {
+      if (version !== requestVersion) return;
+      submission = 'failed';
+      board = 'offline';
+      leaderboardEntries = [];
     }
     syncUI();
   }
@@ -76,10 +127,15 @@ function start(art: Artwork) {
     onGameOver: (score) => {
       sound.playGameOver();
       submittedEntryId = null;
+      submission = 'idle';
       if (score > loadBestScore()) {
         saveBestScore(score);
       }
-      void refreshLeaderboard();
+      if (score > 0) {
+        void postCurrentRun();
+      } else {
+        void refreshLeaderboard();
+      }
     },
   });
 
@@ -95,7 +151,7 @@ function start(art: Artwork) {
       await permission;
       submittedEntryId = null;
       submission = 'idle';
-      runId = crypto.randomUUID?.() ?? '';
+      runId = createRunId();
       requestVersion++;
       engine.startGame(engine.player.catId);
       syncUI();
@@ -111,13 +167,15 @@ function start(art: Artwork) {
       saveMuted(muted);
       syncUI();
     },
-    onControlModeToggle: async () => {
-      const next = input.getControlMode() === 'tilt' ? 'touch' : 'tilt';
+    onControlModeChange: async (next: ControlMode) => {
       input.setControlMode(next);
       // Remember deliberate choices only. A denied prompt isn't an opt-out.
       saveControlMode(next);
-      if (next === 'tilt') await input.requestMotionPermissionIfNeeded();
       syncUI();
+      if (next === 'motion' || next === 'both') {
+        await input.requestMotionPermissionIfNeeded();
+        syncUI();
+      }
     },
     onThemeToggle: () => {
       theme = theme === 'midnight' ? 'snowy' : 'midnight';
@@ -128,29 +186,12 @@ function start(art: Artwork) {
     onLeaderboardOpen: refreshLeaderboard,
     onBackToTitle: () => {
       submittedEntryId = null;
+      submission = 'idle';
       engine.resetWorld(engine.player.catId, 'title');
       syncUI();
     },
-    onSubmitScore: async (name: string) => {
-      if (submittedEntryId !== null || submission === 'saving') return;
-      const version = ++requestVersion;
-      submission = 'saving';
-      syncUI();
-      try {
-        const snap = engine.getSnapshot();
-        const { entry, entries } = await submitSharedScore(name, snap.score, snap.catId, runId);
-        if (version !== requestVersion) return;
-        leaderboardEntries = entries;
-        submittedEntryId = entry.id;
-        board = 'global';
-        submission = 'idle';
-      } catch {
-        if (version !== requestVersion) return;
-        submission = 'failed';
-        board = 'offline';
-        leaderboardEntries = loadLeaderboard();
-      }
-      syncUI();
+    onSubmitScore: (name: string) => {
+      void postCurrentRun(name);
     },
   });
 

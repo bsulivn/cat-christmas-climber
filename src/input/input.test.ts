@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InputController, screenTilt } from './input';
 import { loadControlMode, saveControlMode } from '../storage';
 
-function mobile(permission = vi.fn(async () => 'granted')) {
+function mobile(
+  permission = vi.fn(async () => 'granted'),
+  initialMode: 'touch' | 'motion' | 'both' = 'both'
+) {
   const window = Object.assign(new EventTarget(), {
     ontouchstart: null,
     isSecureContext: true,
@@ -14,7 +17,7 @@ function mobile(permission = vi.fn(async () => 'granted')) {
   vi.stubGlobal('Element', class {});
   const dispatch = (type: string, values: object) =>
     window.dispatchEvent(Object.assign(new Event(type), values));
-  const input = new InputController({} as HTMLCanvasElement, 'tilt', x => x);
+  const input = new InputController({} as HTMLCanvasElement, initialMode, x => x);
   return { input, dispatch, window, permission };
 }
 
@@ -86,7 +89,7 @@ describe('tilt and touch', () => {
   });
 
   it('ignores small hand-hold tilt within deadzone and blocks tilt completely in touch mode', async () => {
-    const { input, dispatch } = mobile();
+    const { input, dispatch, permission } = mobile();
     await input.requestMotionPermissionIfNeeded();
 
     // Small resting tilt within 4.5° deadzone produces zero steer
@@ -95,14 +98,57 @@ describe('tilt and touch', () => {
     dispatch('deviceorientation', { gamma: -4, beta: 0 });
     expect(input.getInputState(0.3).steer).toBe(0);
 
-    // Touch-only mode never lets tilt interfere after touch release
+    // Touch-only mode never lets tilt interfere after touch release and does not request motion
     input.setControlMode('touch');
+    await expect(input.requestMotionPermissionIfNeeded()).resolves.toBe('touch');
+    expect(permission).toHaveBeenCalledTimes(1);
     dispatch('deviceorientation', { gamma: 25, beta: 0 });
     dispatch('devicemotion', { accelerationIncludingGravity: { x: 6, y: 0, z: -8 } });
+    expect(input.getInputState(0.3).steer).toBe(0);
     dispatch('pointerdown', { pointerId: 1, clientX: 30 });
     expect(input.getInputState(0.02).steer).toBe(-1);
     dispatch('pointerup', { pointerId: 1 });
     expect(input.getInputState(0.02).steer).toBe(0);
+    // Desktop keyboard still works in touch mode
+    dispatch('keydown', { code: 'ArrowRight' });
+    expect(input.getInputState(0.02).steer).toBe(1);
+    dispatch('keyup', { code: 'ArrowRight' });
+  });
+
+  it('ignores canvas touch steering in motion-only mode while keeping tilt and keyboard active', async () => {
+    const { input, dispatch, permission } = mobile(vi.fn(async () => 'granted'), 'motion');
+    await expect(input.requestMotionPermissionIfNeeded()).resolves.toBe('motion');
+    expect(permission).toHaveBeenCalledTimes(1);
+
+    // Tilt works normally
+    dispatch('deviceorientation', { gamma: 26, beta: 0 });
+    expect(input.getInputState(0.3).steer).toBeGreaterThan(0.99);
+
+    // Canvas touch pointers are completely ignored in motion-only mode
+    dispatch('pointerdown', { pointerId: 1, clientX: 10 });
+    expect(input.getInputState(0.05).steer).toBeGreaterThan(0.99);
+    dispatch('pointermove', { pointerId: 1, clientX: 20 });
+    expect(input.getInputState(0.05).steer).toBeGreaterThan(0.99);
+    dispatch('pointerup', { pointerId: 1 });
+    // Still driven by tilt (no touch-release lock triggered)
+    expect(input.getInputState(0.05).steer).toBeGreaterThan(0.99);
+
+    // Desktop keyboard still works as a fallback
+    dispatch('keydown', { code: 'ArrowLeft' });
+    expect(input.getInputState(0.02).steer).toBe(-1);
+    dispatch('keyup', { code: 'ArrowLeft' });
+  });
+
+  it('clears active pointers and tilt lock when switching from both to motion-only', async () => {
+    const { input, dispatch } = mobile(vi.fn(async () => 'granted'), 'both');
+    await input.requestMotionPermissionIfNeeded();
+    dispatch('deviceorientation', { gamma: 20, beta: 0 });
+    dispatch('pointerdown', { pointerId: 1, clientX: 10 });
+    expect(input.getInputState(0.02).steer).toBe(-1);
+
+    // Switch directly to motion-only while pointer was down
+    input.setControlMode('motion');
+    expect(input.getInputState(0.3).steer).toBeGreaterThan(0.5);
   });
 
   it('rotates steering axes and ignores nulls', () => {
@@ -126,17 +172,18 @@ describe('tilt and touch', () => {
 
   it('keeps touch on denial and allows retry after a silent sensor', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-    const { input, dispatch, permission } = mobile(vi.fn(async () => 'denied'));
+    const { input, dispatch, permission } = mobile(vi.fn(async () => 'denied'), 'motion');
     await expect(input.requestMotionPermissionIfNeeded()).resolves.toBe('touch');
+    expect(input.isMotionUnavailable()).toBe(true);
     dispatch('pointerdown', { pointerId: 1, clientX: 390 });
     expect(input.getInputState(0.02).steer).toBe(1);
     dispatch('pointerup', { pointerId: 1 });
     permission.mockResolvedValue('granted');
-    input.setControlMode('tilt');
-    await input.requestMotionPermissionIfNeeded();
+    input.setControlMode('both');
+    await expect(input.requestMotionPermissionIfNeeded()).resolves.toBe('both');
     vi.advanceTimersByTime(3000);
     expect(input.isMotionUnavailable()).toBe(true);
-    input.setControlMode('tilt');
+    input.setControlMode('both');
     await input.requestMotionPermissionIfNeeded();
     dispatch('deviceorientation', { gamma: -26 });
     expect(input.getInputState(0.3).steer).toBeLessThan(-0.99);
@@ -144,12 +191,21 @@ describe('tilt and touch', () => {
     expect(input.getInputState(0.1).steer).toBe(0);
   });
 
-  it('does not mistake a v1 automatic fallback for an explicit opt-out', () => {
+  it('migrates legacy tilt preference to both and preserves explicit control modes', () => {
     mobile();
     const prefs = new Map([['ccc_control_mode_v1', 'touch']]);
     vi.stubGlobal('localStorage', { getItem: prefs.get.bind(prefs), setItem: prefs.set.bind(prefs) });
-    expect(loadControlMode()).toBe('tilt');
+    // v1 fallback is not treated as an explicit opt-out
+    expect(loadControlMode()).toBe('both');
+    // Legacy v2 'tilt' maps to 'both'
+    prefs.set('ccc_control_mode_v2', 'tilt');
+    expect(loadControlMode()).toBe('both');
+    // Explicit modes round-trip cleanly
     saveControlMode('touch');
     expect(loadControlMode()).toBe('touch');
+    saveControlMode('motion');
+    expect(loadControlMode()).toBe('motion');
+    saveControlMode('both');
+    expect(loadControlMode()).toBe('both');
   });
 });

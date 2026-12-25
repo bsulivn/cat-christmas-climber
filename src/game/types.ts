@@ -2,7 +2,7 @@ export type CatId = 'ollie' | 'ginger' | 'tuxedo' | 'calico';
 
 export type GameMode = 'title' | 'playing' | 'paused' | 'gameover';
 
-export type ControlMode = 'tilt' | 'touch';
+export type ControlMode = 'touch' | 'motion' | 'both';
 
 export type PlatformKind =
   | 'standard'

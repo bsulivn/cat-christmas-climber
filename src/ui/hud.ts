@@ -9,7 +9,7 @@ export interface UICallbacks {
   onPlay: () => void;
   onPauseToggle: () => void;
   onMuteToggle: () => void;
-  onControlModeToggle: () => void;
+  onControlModeChange: (mode: ControlMode) => void;
   onThemeToggle: () => void;
   onLeaderboardOpen: () => void;
   onBackToTitle: () => void;
@@ -29,17 +29,16 @@ export class GameUI {
   private callbacks: UICallbacks;
 
   private themeBtns!: NodeListOf<HTMLButtonElement>;
+  private ctrlModeBtns!: NodeListOf<HTMLButtonElement>;
   private motionHints!: NodeListOf<HTMLElement>;
   private hudBar!: HTMLElement;
   private hudScore!: HTMLCanvasElement;
   private hudSub!: HTMLElement;
   private muteBtn!: HTMLButtonElement;
-  private ctrlBtn!: HTMLButtonElement;
   private pauseBtn!: HTMLButtonElement;
 
   private titlePanel!: HTMLElement;
   private titleBest!: HTMLElement;
-  private titleCtrlBtn!: HTMLButtonElement;
   private titleMuteBtn!: HTMLButtonElement;
   private catButtons = new Map<CatId, HTMLButtonElement>();
 
@@ -82,10 +81,14 @@ export class GameUI {
           <button class="primary-btn" type="button" data-play-btn>Play!</button>
           <button class="secondary-btn" type="button" data-title-lb-btn>★ Global Leaderboard</button>
           <p class="motion-hint hidden" data-motion-hint role="status"></p>
+          <div class="ctrl-picker" role="group" aria-label="Control mode">
+            <button class="ctrl-opt" type="button" data-ctrl-mode="touch">Touch Only</button>
+            <button class="ctrl-opt" type="button" data-ctrl-mode="motion">Motion Only</button>
+            <button class="ctrl-opt" type="button" data-ctrl-mode="both">Both</button>
+          </div>
           <div class="meta-row">
             <span data-title-best>Best: 0</span>
             <div>
-              <button class="pill-toggle" type="button" data-title-ctrl>Tilt + Touch</button>
               <button class="pill-toggle" type="button" data-title-mute>SFX: On</button>
               <button class="pill-toggle" type="button" data-theme-btn></button>
             </div>
@@ -96,8 +99,12 @@ export class GameUI {
           <h2 class="game-title">Paused</h2>
           <p class="game-subtitle" data-hud-sub></p>
           <p class="motion-hint hidden" data-motion-hint role="status"></p>
+          <div class="ctrl-picker" role="group" aria-label="Control mode">
+            <button class="ctrl-opt" type="button" data-ctrl-mode="touch">Touch Only</button>
+            <button class="ctrl-opt" type="button" data-ctrl-mode="motion">Motion Only</button>
+            <button class="ctrl-opt" type="button" data-ctrl-mode="both">Both</button>
+          </div>
           <div class="settings">
-            <button class="pill-toggle" type="button" data-ctrl-btn></button>
             <button class="pill-toggle" type="button" data-mute-btn></button>
             <button class="pill-toggle" type="button" data-theme-btn></button>
           </div>
@@ -123,11 +130,11 @@ export class GameUI {
               class="lb-input"
               type="text"
               maxlength="16"
-              placeholder="Enter your name..."
+              placeholder="Your name..."
               autocomplete="nickname"
               data-lb-input
             />
-            <button class="lb-save-btn" type="submit">Post score</button>
+            <button class="lb-save-btn" type="submit">Save Name</button>
           </form>
           <div class="board-status" role="status" data-post-status></div>
           <div class="lb-section" data-go-lb-list></div>
@@ -147,12 +154,10 @@ export class GameUI {
     this.hudScore = this.root.querySelector('[data-hud-score]')!;
     this.hudSub = this.root.querySelector('[data-hud-sub]')!;
     this.muteBtn = this.root.querySelector('[data-mute-btn]')!;
-    this.ctrlBtn = this.root.querySelector('[data-ctrl-btn]')!;
     this.pauseBtn = this.root.querySelector('[data-pause-btn]')!;
 
     this.titlePanel = this.root.querySelector('[data-title-panel]')!;
     this.titleBest = this.root.querySelector('[data-title-best]')!;
-    this.titleCtrlBtn = this.root.querySelector('[data-title-ctrl]')!;
     this.titleMuteBtn = this.root.querySelector('[data-title-mute]')!;
 
     this.pausePanel = this.root.querySelector('[data-pause-panel]')!;
@@ -194,8 +199,15 @@ export class GameUI {
     }
 
     this.themeBtns = this.root.querySelectorAll('[data-theme-btn]');
+    this.ctrlModeBtns = this.root.querySelectorAll('[data-ctrl-mode]');
     this.motionHints = this.root.querySelectorAll('[data-motion-hint]');
     this.themeBtns.forEach(btn => btn.addEventListener('click', this.callbacks.onThemeToggle));
+    this.ctrlModeBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.ctrlMode as ControlMode;
+        this.callbacks.onControlModeChange(mode);
+      });
+    });
 
     // Wire buttons
     this.root
@@ -236,8 +248,6 @@ export class GameUI {
     this.pauseBtn.addEventListener('click', () => this.callbacks.onPauseToggle());
     this.muteBtn.addEventListener('click', () => this.callbacks.onMuteToggle());
     this.titleMuteBtn.addEventListener('click', () => this.callbacks.onMuteToggle());
-    this.ctrlBtn.addEventListener('click', () => this.callbacks.onControlModeToggle());
-    this.titleCtrlBtn.addEventListener('click', () => this.callbacks.onControlModeToggle());
   }
 
   sync(
@@ -254,13 +264,14 @@ export class GameUI {
     }
 
     // Controls & audio labels
-    const ctrlLabel = controlMode === 'tilt' ? 'Tilt + Touch' : motionUnavailable ? 'Retry tilt' : 'Touch only';
-    this.ctrlBtn.textContent = this.titleCtrlBtn.textContent = ctrlLabel;
+    this.ctrlModeBtns.forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.ctrlMode === controlMode));
+    });
     this.motionHints.forEach(hint => {
       hint.classList.toggle('hidden', !motionUnavailable);
       hint.textContent = window.isSecureContext
-        ? 'Touch active. Allow motion in your browser to use tilt.'
-        : 'Touch active. Open over HTTPS to use tilt.';
+        ? 'Motion unavailable or denied — using Touch Only. Allow motion in browser settings to retry.'
+        : 'Motion requires HTTPS — using Touch Only.';
     });
     if (document.documentElement.dataset.theme !== theme) {
       document.documentElement.dataset.theme = theme;
@@ -297,12 +308,12 @@ export class GameUI {
     this.pausePanel.classList.toggle('hidden', snapshot.mode !== 'paused');
     this.gameOverPanel.classList.toggle('hidden', snapshot.mode !== 'gameover');
 
-    const boardLabel = lb.board === 'offline' ? 'Offline · This device only'
+    const boardLabel = lb.board === 'offline' ? 'Global Leaderboard Offline'
       : lb.board === 'loading' ? 'Loading global scores…' : 'Global Top 25';
     if (this.showingTitleLeaderboard) {
       this.leaderboardPanel.querySelector('[data-board-title]')!.textContent = boardLabel;
       this.renderLeaderboardList(this.modalLbList, lb.entries, null);
-      this.modalLbList.classList.toggle('hidden', lb.board === 'loading');
+      this.modalLbList.classList.toggle('hidden', lb.board !== 'global');
     }
 
     if (snapshot.mode === 'gameover') {
@@ -310,20 +321,43 @@ export class GameUI {
       this.goBest.textContent = snapshot.bestScore.toLocaleString();
       this.goNewBest.classList.toggle('hidden', !snapshot.isNewBest);
 
-      const canSubmit = snapshot.score > 0 && lb.submittedEntryId === null;
-      this.lbForm.classList.toggle('hidden', !canSubmit);
-      if (canSubmit && this.lastMode !== 'gameover') {
-        this.lbNameInput.value = lb.lastPlayerName;
+      const hasScore = snapshot.score > 0;
+      const catName = CAT_PROFILES.find(c => c.id === snapshot.catId)?.name ?? 'Festive Cat';
+      this.lbForm.classList.toggle('hidden', !hasScore);
+      if (hasScore) {
+        this.lbNameInput.placeholder = `Name (${catName})`;
+        if (this.lastMode !== 'gameover') {
+          this.lbNameInput.value = lb.lastPlayerName;
+        }
       }
       const save = this.lbForm.querySelector('button')!;
       save.disabled = lb.submission === 'saving';
-      save.textContent = save.disabled ? 'Posting…' : lb.submission === 'failed' ? 'Retry' : 'Post score';
-      this.gameOverPanel.querySelector('[data-post-status]')!.textContent =
-        lb.submission === 'failed' ? 'Post unconfirmed · Retry when online' :
-        lb.submittedEntryId ? (lb.entries.some(e => e.id === lb.submittedEntryId)
-          ? 'Posted · Global Top 25' : 'Posted · Outside the top 25') : boardLabel;
-      this.goLbList.classList.toggle('hidden', lb.board === 'loading' || lb.submission === 'failed');
-      this.renderLeaderboardList(this.goLbList, lb.entries, lb.submittedEntryId);
+      save.textContent = lb.submission === 'saving'
+        ? 'Saving…'
+        : lb.submission === 'failed'
+          ? 'Retry'
+          : 'Save Name';
+      save.classList.toggle('lb-save-btn--retry', lb.submission === 'failed');
+
+      const statusEl = this.gameOverPanel.querySelector('[data-post-status]')!;
+      if (!hasScore) {
+        statusEl.textContent = boardLabel;
+      } else if (lb.submission === 'saving') {
+        statusEl.textContent = lb.submittedEntryId ? 'Updating name…' : 'Posting to Global Top 25…';
+      } else if (lb.submission === 'failed') {
+        statusEl.textContent = 'Couldn’t reach Global Top 25 — tap Retry';
+      } else if (lb.submittedEntryId) {
+        statusEl.textContent = lb.entries.some(e => e.id === lb.submittedEntryId)
+          ? 'Saved to Global Top 25 ✓'
+          : 'Saved · Outside Global Top 25';
+      } else {
+        statusEl.textContent = boardLabel;
+      }
+
+      this.goLbList.classList.toggle('hidden', lb.board !== 'global');
+      if (lb.board === 'global') {
+        this.renderLeaderboardList(this.goLbList, lb.entries, lb.submittedEntryId);
+      }
     }
 
     this.lastMode = snapshot.mode;

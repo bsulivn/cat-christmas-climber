@@ -29,9 +29,15 @@ export async function fetchSharedLeaderboard(): Promise<LeaderboardEntry[]> {
   return (await requestScores({ headers: { Accept: 'application/json' } })).entries;
 }
 
-export async function submitSharedScore(name: string, score: number, catId: CatId, id: string) {
+export async function submitSharedScore(
+  name: string,
+  score: number,
+  catId: CatId,
+  id: string,
+  persistName = true
+) {
   const cleanName = name.trim().slice(0, 16) || 'Festive Cat';
-  saveLastPlayerName(cleanName);
+  if (persistName) saveLastPlayerName(cleanName);
   const { entry, entries } = await requestScores({
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

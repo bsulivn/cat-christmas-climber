@@ -75,15 +75,28 @@ export class InputController {
     return this.motionUnavailable;
   }
 
+  private usesMotion(mode: ControlMode = this.controlMode): boolean {
+    return mode === 'motion' || mode === 'both';
+  }
+
+  private usesTouch(mode: ControlMode = this.controlMode): boolean {
+    return mode === 'touch' || mode === 'both';
+  }
+
   setControlMode(mode: ControlMode): void {
     this.controlMode = mode;
     this.motionUnavailable = false;
-    if (mode === 'touch') {
+    if (!this.usesMotion(mode)) {
       clearTimeout(this.noDataTimer);
       window.removeEventListener('deviceorientation', this.handleDeviceOrientation);
       window.removeEventListener('devicemotion', this.handleDeviceMotion);
       this.tiltListening = false;
       this.resetTilt();
+    }
+    if (!this.usesTouch(mode)) {
+      this.activePointers = [];
+      this.tiltLockedUntilIntentional = false;
+      this.tiltLatchDeg = null;
     }
   }
 
@@ -96,9 +109,9 @@ export class InputController {
     this.tiltLockedUntilIntentional = false;
   }
 
-  // Call directly from the Play or Tilt tap, before any await or audio setup.
+  // Call directly from the Play or Motion/Both tap, before any await or audio setup.
   requestMotionPermissionIfNeeded(): Promise<ControlMode> {
-    if (this.controlMode === 'touch' || this.tiltListening) return Promise.resolve(this.controlMode);
+    if (!this.usesMotion() || this.tiltListening) return Promise.resolve(this.controlMode);
     return this.permissionPending ??= this.enableTilt().finally(() => { this.permissionPending = undefined; });
   }
 
@@ -114,7 +127,7 @@ export class InputController {
     } catch {
       return this.fallbackToTouch();
     }
-    if (this.controlMode === 'touch') return 'touch';
+    if (!this.usesMotion()) return this.controlMode;
     this.tiltListening = true;
     window.addEventListener('deviceorientation', this.handleDeviceOrientation);
     window.addEventListener('devicemotion', this.handleDeviceMotion);
@@ -122,7 +135,7 @@ export class InputController {
     this.noDataTimer = setTimeout(() => {
       if (this.lastTilt === -Infinity) this.fallbackToTouch();
     }, 2500);
-    return 'tilt';
+    return this.controlMode;
   }
 
   private fallbackToTouch(): ControlMode {
@@ -133,7 +146,7 @@ export class InputController {
   }
 
   private handleDeviceOrientation = (e: DeviceOrientationEvent): void => {
-    if (this.controlMode !== 'tilt') return;
+    if (!this.usesMotion()) return;
     const tilt = screenTilt(e.gamma, e.beta, screenAngle());
     if (tilt === null) return;
     this.lastOrientation = performance.now();
@@ -141,7 +154,7 @@ export class InputController {
   };
 
   private handleDeviceMotion = (e: DeviceMotionEvent): void => {
-    if (this.controlMode !== 'tilt') return;
+    if (!this.usesMotion()) return;
     // Use gravity when the browser supplies motion but no usable orientation.
     if (performance.now() - this.lastOrientation < 350) return;
     const gravity = e.accelerationIncludingGravity;
@@ -204,6 +217,7 @@ export class InputController {
   };
 
   private handlePointerDown = (e: PointerEvent): void => {
+    if (!this.usesTouch()) return;
     if (this.isInteractiveTarget(e.target)) return;
     const worldX = this.clientXToWorldX(e.clientX);
     this.activePointers = this.activePointers.filter((p) => p.id !== e.pointerId);
@@ -267,11 +281,11 @@ export class InputController {
       this.resetTilt();
     }
 
-    const hasTouch = this.activePointers.length > 0;
+    const hasTouch = this.usesTouch() && this.activePointers.length > 0;
     if (hasTouch) {
       this.smoothedTiltSteer = 0;
-    } else if (this.controlMode === 'tilt') {
-      if (this.tiltLockedUntilIntentional) {
+    } else if (this.usesMotion()) {
+      if (this.controlMode === 'both' && this.tiltLockedUntilIntentional) {
         const cooldownDone = now - this.touchReleaseTime >= TOUCH_RELEASE_COOLDOWN_MS;
         if (cooldownDone && this.rawTiltDeg !== null) {
           const returnedToNeutral = Math.abs(this.rawTiltDeg) <= TILT_DEADZONE_DEG;
@@ -285,7 +299,8 @@ export class InputController {
         }
       }
 
-      const targetTiltSteer = this.tiltLockedUntilIntentional ? 0 : this.rawTiltSteer;
+      const locked = this.controlMode === 'both' && this.tiltLockedUntilIntentional;
+      const targetTiltSteer = locked ? 0 : this.rawTiltSteer;
       // Smooth tilt with responsive low-pass filter to eliminate gyro micro-jitter
       this.smoothedTiltSteer = damp(this.smoothedTiltSteer, targetTiltSteer, 18, dt);
       if (Math.abs(this.smoothedTiltSteer) < 0.004 && targetTiltSteer === 0) {
@@ -313,8 +328,8 @@ export class InputController {
       };
     }
 
-    // Tilt mode when active and receiving gyro data
-    if (this.controlMode === 'tilt') {
+    // Motion / Both mode when active and receiving gyro data
+    if (this.usesMotion()) {
       return { steer: this.smoothedTiltSteer, dragTargetX: null };
     }
 

@@ -208,16 +208,48 @@ button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
 
 .secondary-btn { font-size: max(18px, 4.8cqw); }
 
-.settings { margin: 4cqw 0; }
+.settings {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 2.5cqw 0 3.5cqw;
+}
+
+.ctrl-picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr 0.72fr;
+  gap: 4px;
+  padding: 3px;
+  margin: 2.2cqw 0 0;
+  border-radius: 14px;
+  background: #071528b8;
+  border: 1px solid #f9dc9452;
+}
+
+.ctrl-opt {
+  min-width: 0;
+  padding: 1.8cqw 1cqw;
+  border-radius: 10px;
+  font-size: clamp(12px, 3.4cqw, 15px);
+  line-height: 1.15;
+  white-space: nowrap;
+  color: rgba(255, 242, 207, 0.78);
+}
+
+.ctrl-opt[aria-pressed="true"] {
+  background: #185243e0;
+  color: var(--cream);
+  box-shadow: inset 0 0 0 1.5px var(--gold);
+}
 
 .meta-row {
   display: flex;
   align-items: center;
-  justify-content: space-evenly;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 6px;
   color: var(--gold);
-  margin-top: 3.5cqw;
+  margin-top: 2.5cqw;
   font-size: max(14px, 3.8cqw);
 }
 
@@ -292,6 +324,11 @@ input.lb-input:focus {
   font-size: 17px;
   font-weight: 400;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.lb-save-btn--retry {
+  background: #b8322c;
 }
 
 .lb-section {
@@ -387,6 +424,13 @@ input.lb-input:focus {
 }
 [data-theme="snowy"] .primary-btn { color: #fff9e6; border-color: #ffce7c; }
 [data-theme="snowy"] :is(.secondary-btn,.pill-toggle) { background: #fff9; border-color: #8fb7d0; }
+[data-theme="snowy"] .ctrl-picker { background: #e8f5ffdb; border-color: #8fb7d0; }
+[data-theme="snowy"] .ctrl-opt { color: #1d4469; }
+[data-theme="snowy"] .ctrl-opt[aria-pressed="true"] {
+  background: #fff1d2;
+  color: #102c50;
+  box-shadow: inset 0 0 0 1.5px #bb3933;
+}
 [data-theme="snowy"] .hud-bar { background: linear-gradient(#e2f6ffb8, transparent); }
 [data-theme="snowy"] .hud-score, [data-theme="snowy"] .pause-btn {
   filter: drop-shadow(0 1px 2px #fffd);
@@ -403,6 +447,8 @@ input.lb-input:focus {
   .cat-card canvas { max-height: 12dvh; }
   .cat-card { gap: 0.5cqw; padding: 1cqw; }
   .meta-row { margin-top: 1.5cqw; }
+  .ctrl-picker { margin-top: 1.4cqw; }
+  .ctrl-opt { padding: 1.4cqw 0.8cqw; }
   .pill-toggle { padding: 1.3cqw 1.7cqw; }
   .cat-grid { gap: 1.5cqw; margin-bottom: 1.5cqw; }
 }

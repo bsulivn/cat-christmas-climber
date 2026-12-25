@@ -116,15 +116,17 @@ export function saveMuted(muted: boolean): void {
 export function loadControlMode(): ControlMode {
   try {
     const raw = localStorage.getItem(KEYS.CONTROL_MODE);
-    if (raw === 'tilt' || raw === 'touch') return raw;
+    if (raw === 'touch' || raw === 'motion' || raw === 'both') return raw;
+    // Backward compatibility with previously saved 'tilt' (Tilt + Touch)
+    if (raw === 'tilt') return 'both';
   } catch {
     // Ignore
   }
-  // Default to tilt on coarse-pointer (mobile) devices, touch/keys on desktop
+  // Default to both (Tilt + Touch) on coarse-pointer (mobile) devices, touch/keys on desktop
   const isTouchDevice =
     typeof window !== 'undefined' &&
     ('ontouchstart' in window || navigator.maxTouchPoints > 0);
-  return isTouchDevice ? 'tilt' : 'touch';
+  return isTouchDevice ? 'both' : 'touch';
 }
 
 export function saveControlMode(mode: ControlMode): void {

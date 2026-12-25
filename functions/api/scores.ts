@@ -1,5 +1,15 @@
+interface KVStore {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string): Promise<void>;
+}
+
 interface Env {
-  LEADERBOARD: KVNamespace;
+  LEADERBOARD: KVStore;
+}
+
+interface PagesContext<E = unknown> {
+  request: Request;
+  env: E;
 }
 
 interface LeaderboardEntry {
@@ -43,15 +53,15 @@ async function readEntries(env: Env): Promise<LeaderboardEntry[]> {
   }
 }
 
-export const onRequestOptions: PagesFunction = ({ request }) =>
+export const onRequestOptions = ({ request }: PagesContext): Response =>
   new Response(null, { status: 204, headers: responseHeaders(request) });
 
-export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
+export const onRequestGet = async ({ request, env }: PagesContext<Env>): Promise<Response> => {
   const entries = await readEntries(env);
   return new Response(JSON.stringify({ entries }), { headers: responseHeaders(request) });
 };
 
-export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+export const onRequestPost = async ({ request, env }: PagesContext<Env>): Promise<Response> => {
   const headers = responseHeaders(request);
   if (!request.headers.get('Content-Type')?.startsWith('application/json')) {
     return new Response(null, { status: 415, headers });
@@ -97,9 +107,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   };
 
   const existing = await readEntries(env);
-  // A client may retry after the server saved a run but its response was lost.
+  // A client may retry after the server saved a run, or update the display name for that run.
   const saved = existing.find(({ id }) => id === entry.id);
-  if (saved) return Response.json({ entry: saved, entries: existing }, { headers });
+  if (saved) {
+    if (saved.name !== entry.name) {
+      saved.name = entry.name;
+      await env.LEADERBOARD.put(KV_KEY, JSON.stringify(existing));
+    }
+    return Response.json({ entry: saved, entries: existing }, { headers });
+  }
   const entries = [...existing, entry]
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_ENTRIES);
