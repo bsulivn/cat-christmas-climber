@@ -505,7 +505,7 @@ export class GameRenderer {
     ctx.globalAlpha = textAlpha;
     ctx.translate(fx, fy);
     ctx.scale(textScale, textScale);
-    ctx.font = 'bold 19px "Chalkboard SE", "Comic Sans MS", sans-serif';
+    ctx.font = '24px "Frosty Christmas", "Chalkboard SE", "Comic Sans MS", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
