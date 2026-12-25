@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { touchWorldXToSteer } from '../input/input';
 import {
   BOUNCE_VELOCITY,
   GRAVITY,
@@ -174,5 +175,23 @@ describe('platform generator reachability & difficulty', () => {
       () => 0.01
     );
     expect(hazards.length).toBe(0);
+  });
+});
+
+describe('touch left/right steering', () => {
+  it('steers left for any touch on left half and right for right half', () => {
+    expect(touchWorldXToSteer(10, WORLD_WIDTH)).toBe(-1);
+    expect(touchWorldXToSteer(199, WORLD_WIDTH)).toBe(-1);
+    expect(touchWorldXToSteer(200, WORLD_WIDTH)).toBe(1);
+    expect(touchWorldXToSteer(390, WORLD_WIDTH)).toBe(1);
+  });
+
+  it('always moves player left when steering left regardless of starting X', () => {
+    for (const startX of [30, 200, 350]) {
+      const p = makePlayer({ x: startX, vx: 0, vy: 0 });
+      stepPlayerPhysics(p, { steer: -1, dragTargetX: null }, 0.05, WORLD_WIDTH);
+      expect(p.vx).toBeLessThan(0);
+      expect(p.facing).toBe(-1);
+    }
   });
 });

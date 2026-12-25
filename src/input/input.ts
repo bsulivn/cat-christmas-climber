@@ -1,8 +1,21 @@
+import { WORLD_WIDTH } from '../game/constants';
 import { clamp, damp } from '../game/motion';
 import type { ControlMode, InputState } from '../game/types';
 
 interface DeviceOrientationEventiOS extends DeviceOrientationEvent {
   requestPermission?: () => Promise<'granted' | 'denied'>;
+}
+
+interface ActivePointer {
+  id: number;
+  worldX: number;
+}
+
+/**
+ * Pure helper mapping a world X touch coordinate to left (-1) or right (+1) steering.
+ */
+export function touchWorldXToSteer(worldX: number, worldWidth = WORLD_WIDTH): -1 | 1 {
+  return worldX < worldWidth / 2 ? -1 : 1;
 }
 
 export class InputController {
@@ -12,10 +25,7 @@ export class InputController {
   private smoothedTiltSteer = 0;
   private tiltSupported = false;
   private tiltListening = false;
-  private pointerDown = false;
-  private rawDragTargetX: number | null = null;
-  private smoothedDragTargetX: number | null = null;
-  private tapSteer = 0;
+  private activePointers: ActivePointer[] = [];
   private lastSampleTime = 0;
   private clientXToWorldX: (clientX: number) => number;
   private canvas: HTMLCanvasElement;
@@ -40,6 +50,9 @@ export class InputController {
     this.controlMode = mode;
     if (mode === 'tilt') {
       this.startTiltListener();
+    } else {
+      this.rawTiltSteer = 0;
+      this.smoothedTiltSteer = 0;
     }
   }
 
@@ -105,10 +118,18 @@ export class InputController {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
 
-    this.canvas.addEventListener('pointerdown', this.handlePointerDown);
+    // Listen on window so edge touches outside a narrow desktop/tablet canvas still work,
+    // while ignoring clicks/taps on interactive UI controls (buttons, inputs, overlays).
+    window.addEventListener('pointerdown', this.handlePointerDown);
     window.addEventListener('pointermove', this.handlePointerMove);
     window.addEventListener('pointerup', this.handlePointerUp);
     window.addEventListener('pointercancel', this.handlePointerUp);
+    window.addEventListener('blur', this.clearPointers);
+  }
+
+  private isInteractiveTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof Element)) return false;
+    return target.closest('button, input, a, .overlay-panel') !== null;
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
@@ -127,24 +148,31 @@ export class InputController {
   };
 
   private handlePointerDown = (e: PointerEvent): void => {
-    this.pointerDown = true;
+    if (this.isInteractiveTarget(e.target)) return;
     const worldX = this.clientXToWorldX(e.clientX);
-    this.rawDragTargetX = worldX;
-    // Snap immediately on touchdown so initial response has zero latency
-    this.smoothedDragTargetX = worldX;
-    this.tapSteer = worldX < 200 ? -1 : 1;
+    this.activePointers = this.activePointers.filter((p) => p.id !== e.pointerId);
+    this.activePointers.push({ id: e.pointerId, worldX });
+    if (e.target === this.canvas && typeof this.canvas.setPointerCapture === 'function') {
+      try {
+        this.canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if capture is unsupported for synthetic events
+      }
+    }
   };
 
   private handlePointerMove = (e: PointerEvent): void => {
-    if (!this.pointerDown) return;
-    this.rawDragTargetX = this.clientXToWorldX(e.clientX);
+    const ptr = this.activePointers.find((p) => p.id === e.pointerId);
+    if (!ptr) return;
+    ptr.worldX = this.clientXToWorldX(e.clientX);
   };
 
-  private handlePointerUp = (): void => {
-    this.pointerDown = false;
-    this.rawDragTargetX = null;
-    this.smoothedDragTargetX = null;
-    this.tapSteer = 0;
+  private handlePointerUp = (e: PointerEvent): void => {
+    this.activePointers = this.activePointers.filter((p) => p.id !== e.pointerId);
+  };
+
+  private clearPointers = (): void => {
+    this.activePointers = [];
   };
 
   /**
@@ -165,15 +193,6 @@ export class InputController {
       this.smoothedTiltSteer = 0;
     }
 
-    // Smooth touch-drag target to eliminate 60Hz touch-digitizer stair-stepping on 120Hz displays
-    if (this.pointerDown && this.rawDragTargetX !== null) {
-      if (this.smoothedDragTargetX === null) {
-        this.smoothedDragTargetX = this.rawDragTargetX;
-      } else {
-        this.smoothedDragTargetX = damp(this.smoothedDragTargetX, this.rawDragTargetX, 42, dt);
-      }
-    }
-
     // Keyboard always works on desktop
     let keySteer = 0;
     if (this.keys.has('ArrowLeft') || this.keys.has('KeyA')) keySteer -= 1;
@@ -182,9 +201,16 @@ export class InputController {
       return { steer: keySteer, dragTargetX: null };
     }
 
-    // Active pointer drag always works as immediate tactile control
-    if (this.pointerDown && this.smoothedDragTargetX !== null) {
-      return { steer: this.tapSteer, dragTargetX: this.smoothedDragTargetX };
+    // Multi-touch safe left/right half steering:
+    // Holding the left half ALWAYS moves left (including wrapping across the left edge);
+    // holding the right half ALWAYS moves right. Sliding across center flips immediately,
+    // and pressing a second thumb overrides until released.
+    if (this.activePointers.length > 0) {
+      const latest = this.activePointers[this.activePointers.length - 1];
+      return {
+        steer: touchWorldXToSteer(latest.worldX, WORLD_WIDTH),
+        dragTargetX: null,
+      };
     }
 
     // Tilt mode when active and receiving gyro data

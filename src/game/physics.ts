@@ -146,7 +146,10 @@ export function stepPlayerPhysics(
     player.vx = damp(player.vx, desiredVx, 20, dt);
   } else if (Math.abs(input.steer) > 0.01) {
     const clampedSteer = clamp(input.steer, -1, 1);
-    player.vx += clampedSteer * PLAYER_ACCEL_X * dt;
+    // Crisp counter-steer boost when reversing direction so left/right touch feels snappy
+    const reversing = player.vx !== 0 && Math.sign(clampedSteer) !== Math.sign(player.vx);
+    const accel = PLAYER_ACCEL_X * (reversing ? 1.55 : 1);
+    player.vx += clampedSteer * accel * dt;
     const maxSpd = PLAYER_MAX_SPEED_X * Math.max(0.35, Math.abs(clampedSteer));
     if (player.vx > maxSpd) player.vx = maxSpd;
     if (player.vx < -maxSpd) player.vx = -maxSpd;
