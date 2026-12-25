@@ -142,7 +142,7 @@ export function checkHazardCollision(
   const playerCenterY = player.y - player.height * 0.48;
   const dx = shortestWrappedDeltaX(player.x, hazard.x, worldWidth);
   const dy = playerCenterY - hazard.y;
-  const hitRadius = hazard.radius + player.width * 0.35;
+  const hitRadius = hazard.radius + player.width * 0.24;
 
   if (dx * dx + dy * dy > hitRadius * hitRadius) {
     return 'none';
@@ -154,7 +154,7 @@ export function checkHazardCollision(
   }
 
   // Falling from above onto the hazard
-  if (player.vy > 0 && prevFeetY <= hazard.y + hazard.radius * 0.35) {
+  if (player.vy > 0 && prevFeetY <= hazard.y + hazard.radius * 0.65) {
     return 'stomp';
   }
 

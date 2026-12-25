@@ -139,25 +139,25 @@ export function generateUpTo(
       );
     }
 
-    // Gently introduce festive hazards after HAZARD_MIN_SCORE
+    // Gently introduce grumpy gingerbread hazards after HAZARD_MIN_SCORE,
+    // positioned well above the platform so you never bonk them immediately on bounce.
     if (
       score >= HAZARD_MIN_SCORE &&
-      state.lastHazardY - nextY > 380 - diff * 120 &&
-      rng() < 0.08 + diff * 0.12
+      state.lastHazardY - nextY > 420 - diff * 110 &&
+      rng() < 0.08 + diff * 0.1
     ) {
-      const hazardKind: HazardKind =
-        rng() < 0.55 ? 'gingerbread' : 'swing-ornament';
-      const hx = 60 + rng() * (WORLD_WIDTH - 120);
+      const hazardKind: HazardKind = 'gingerbread';
+      const hx = 64 + rng() * (WORLD_WIDTH - 128);
       hazards.push({
         id: state.nextId++,
         kind: hazardKind,
         x: hx,
-        y: nextY - 34,
-        radius: 19,
+        y: nextY - 64,
+        radius: 17,
         baseX: hx,
-        baseY: nextY - 34,
-        range: hazardKind === 'gingerbread' ? 52 + rng() * 36 : 44 + rng() * 28,
-        speed: 1.5 + diff * 1.1 + rng() * 0.5,
+        baseY: nextY - 64,
+        range: 48 + rng() * 34,
+        speed: 1.4 + diff * 1.0 + rng() * 0.4,
         phase: rng() * Math.PI * 2,
         seed: rng() * 1000,
         defeated: false,
