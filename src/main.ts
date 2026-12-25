@@ -5,8 +5,8 @@ import type { CatId } from './game/types';
 import { InputController } from './input/input';
 import { loadArtwork, type Artwork } from './renderer/art';
 import { GameRenderer } from './renderer/renderer';
+import { fetchSharedLeaderboard, submitSharedScore } from './leaderboardApi';
 import {
-  addLeaderboardEntry,
   loadBestScore,
   loadControlMode,
   loadLastPlayerName,
@@ -38,6 +38,15 @@ function start(art: Artwork) {
 
   let leaderboardEntries = loadLeaderboard();
   let submittedEntryId: string | null = null;
+  let submittingScore = false;
+
+  const refreshLeaderboard = () => {
+    void fetchSharedLeaderboard().then((entries) => {
+      leaderboardEntries = entries;
+      syncUI();
+    });
+  };
+  refreshLeaderboard();
 
   const engine = new GameEngine(loadBestScore(), loadSelectedCat(), {
     onBounce: () => sound.playBounce(),
@@ -55,6 +64,7 @@ function start(art: Artwork) {
         saveBestScore(score);
       }
       syncUI();
+      refreshLeaderboard();
     },
   });
 
@@ -99,13 +109,22 @@ function start(art: Artwork) {
       engine.resetWorld(engine.player.catId, 'title');
       syncUI();
     },
-    onSubmitScore: (name: string) => {
-      if (submittedEntryId !== null) return;
-      const snap = engine.getSnapshot();
-      const { entry, entries } = addLeaderboardEntry(name, snap.score, snap.catId);
-      leaderboardEntries = entries;
-      submittedEntryId = entry.id;
-      syncUI();
+    onSubmitScore: async (name: string) => {
+      if (submittedEntryId !== null || submittingScore) return;
+      submittingScore = true;
+      try {
+        const snap = engine.getSnapshot();
+        const { entry, entries } = await submitSharedScore(
+          name,
+          snap.score,
+          snap.catId
+        );
+        leaderboardEntries = entries;
+        submittedEntryId = entry.id;
+        syncUI();
+      } finally {
+        submittingScore = false;
+      }
     },
   });
 

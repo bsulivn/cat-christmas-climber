@@ -1,0 +1,7 @@
+name = "cat-christmas-climber"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "dist"
+
+[[kv_namespaces]]
+binding = "LEADERBOARD"
+id = "7cdf4be59fd44fcbacc47d313bfced0c"
