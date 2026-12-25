@@ -164,9 +164,11 @@ export class GameUI {
       btn.dataset.catId = profile.id;
 
       const avatar = document.createElement('canvas');
-      avatar.width = 160;
-      avatar.height = 168;
-      avatar.getContext('2d')!.drawImage(this.art.coats[profile.id].jump, 0, 0, 160, 168);
+      avatar.width = 300;
+      avatar.height = 315;
+      const actx = avatar.getContext('2d')!;
+      actx.imageSmoothingQuality = 'high';
+      actx.drawImage(this.art.coats[profile.id].jump, 0, 0, 300, 315);
 
       const nameEl = document.createElement('span');
       nameEl.className = 'cat-name';

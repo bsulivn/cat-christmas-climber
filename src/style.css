@@ -140,7 +140,7 @@ button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
   filter: drop-shadow(0 0 9px #ffc25799);
 }
 
-[data-title-panel] { margin-top: clamp(7cqw, 10dvh, 26cqw); }
+[data-title-panel] { margin-top: clamp(5cqw, 6dvh, 12cqw); }
 
 .game-title {
   margin: 2cqw 0 1cqw;
@@ -158,34 +158,40 @@ button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
   font-style: normal;
 }
 
-.game-subtitle { margin: 2.5cqw 0 2.5cqw; font-size: max(13px, 3.6cqw); }
+.game-subtitle { margin: 2.5cqw 0 3cqw; font-size: max(18px, 5cqw); }
 
 .cat-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1.25cqw;
-  margin-bottom: 4cqw;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2.6cqw;
+  margin-bottom: 3.5cqw;
 }
 
 .cat-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1cqw;
-  border: 1px solid #abcce442;
+  justify-content: center;
+  gap: 1.2cqw;
+  border: 1.5px solid #abcce442;
   background: #5283a01f;
-  border-radius: 14px;
-  padding: 2cqw 0 1.5cqw;
+  border-radius: 18px;
+  padding: 2cqw 2cqw 2.2cqw;
 }
 
 .cat-card[aria-pressed="true"] {
   border-color: var(--gold);
   background: #185243c9;
-  box-shadow: inset 0 0 12px #ffe29340, 0 0 0 1px var(--gold);
+  box-shadow: inset 0 0 14px #ffe29345, 0 0 0 1.5px var(--gold);
 }
 
-.cat-card canvas { width: 92%; }
-.cat-name { font-size: 3cqw; line-height: 1.15; }
+.cat-card canvas {
+  width: 78%;
+  max-height: 15.5dvh;
+  aspect-ratio: 300 / 315;
+  object-fit: contain;
+}
+.cat-name { font-size: max(14px, 4.1cqw); line-height: 1.15; }
 
 .primary-btn, .secondary-btn {
   width: 100%;
@@ -238,14 +244,16 @@ button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
 .retry { width: auto; padding: 12px 20px; }
 
 @media (max-aspect-ratio: 1/2) {
-  [data-title-panel] { margin-top: 17dvh; }
+  [data-title-panel] { margin-top: 8dvh; }
 }
 
 @media (min-aspect-ratio: 53/100) {
-  [data-title-panel] { margin-top: 7cqw; }
+  [data-title-panel] { margin-block: auto; }
   [data-title-panel] .game-title { font-size: 11.5cqw; }
-  [data-title-panel] .game-subtitle { margin-top: 2cqw; }
-  .cat-grid { margin-bottom: 2cqw; }
+  [data-title-panel] .game-subtitle { margin: 1.8cqw 0 2.2cqw; }
+  .cat-grid { gap: 2.2cqw; margin-bottom: 2.4cqw; }
+  .cat-card { padding: 1.6cqw 1.6cqw 1.8cqw; }
+  .cat-card canvas { max-height: 14.5dvh; }
 }
 
 @media (max-height: 520px) {
