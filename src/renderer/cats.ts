@@ -39,7 +39,7 @@ function tint(source: HTMLImageElement, pose: Pose, id: Exclude<CatId, 'ollie'>)
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(source, 0, 0);
   const image = ctx.getImageData(0, 0, w, h);
-  const { bib, socks, patches, dark, stripes } = markings[pose];
+  const { bib, socks, patches, dark } = markings[pose];
 
   // Red marks ginger fur, white marks cream and black retains Ollie's ink.
   function circles(spots: number[][], colour: string) {
@@ -52,18 +52,19 @@ function tint(source: HTMLImageElement, pose: Pose, id: Exclude<CatId, 'ollie'>)
   }
   ctx.fillStyle = id === 'calico' ? 'white' : 'black';
   ctx.fillRect(0, 0, w, h);
-  if (id === 'calico') {
-    circles(patches, 'red');
-    circles(dark, 'black');
-  } else if (id === 'ginger') {
+  if (id === 'ginger') {
+    // Solid orange coat (no stripes, socks, or white bib)
     ctx.fillStyle = 'red';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#660000';
-    ctx.fill(new Path2D(stripes));
+  } else {
+    if (id === 'calico') {
+      circles(patches, 'red');
+      circles(dark, 'black');
+    }
+    circles(socks, 'white');
+    ctx.fillStyle = 'white';
+    ctx.fill(new Path2D(bib));
   }
-  circles(socks, 'white');
-  ctx.fillStyle = 'white';
-  ctx.fill(new Path2D(bib));
   // Feather the markings before applying the original grain and outlines.
   ctx.filter = 'blur(2px)';
   ctx.drawImage(canvas, 0, 0);

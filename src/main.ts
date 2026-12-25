@@ -6,8 +6,11 @@ import { InputController } from './input/input';
 import { loadArtwork, type Artwork } from './renderer/art';
 import { GameRenderer } from './renderer/renderer';
 import {
+  addLeaderboardEntry,
   loadBestScore,
   loadControlMode,
+  loadLastPlayerName,
+  loadLeaderboard,
   loadMuted,
   loadSelectedCat,
   saveBestScore,
@@ -33,6 +36,9 @@ function start(art: Artwork) {
     renderer.clientXToWorldX(clientX)
   );
 
+  let leaderboardEntries = loadLeaderboard();
+  let submittedEntryId: string | null = null;
+
   const engine = new GameEngine(loadBestScore(), loadSelectedCat(), {
     onBounce: () => sound.playBounce(),
     onTwigSnap: () => sound.playTwigSnap(),
@@ -44,6 +50,7 @@ function start(art: Artwork) {
     onHighScore: () => sound.playHighScore(),
     onGameOver: (score) => {
       sound.playGameOver();
+      submittedEntryId = null;
       if (score > loadBestScore()) {
         saveBestScore(score);
       }
@@ -59,6 +66,7 @@ function start(art: Artwork) {
     },
     onPlay: async () => {
       sound.unlock();
+      submittedEntryId = null;
       const resolvedMode = await input.requestMotionPermissionIfNeeded();
       saveControlMode(resolvedMode);
       engine.startGame(engine.player.catId);
@@ -87,13 +95,26 @@ function start(art: Artwork) {
       syncUI();
     },
     onBackToTitle: () => {
+      submittedEntryId = null;
       engine.resetWorld(engine.player.catId, 'title');
+      syncUI();
+    },
+    onSubmitScore: (name: string) => {
+      if (submittedEntryId !== null) return;
+      const snap = engine.getSnapshot();
+      const { entry, entries } = addLeaderboardEntry(name, snap.score, snap.catId);
+      leaderboardEntries = entries;
+      submittedEntryId = entry.id;
       syncUI();
     },
   });
 
   function syncUI(): void {
-    ui.sync(engine.getSnapshot(), sound.isMuted(), input.getControlMode());
+    ui.sync(engine.getSnapshot(), sound.isMuted(), input.getControlMode(), {
+      entries: leaderboardEntries,
+      lastPlayerName: loadLastPlayerName(),
+      submittedEntryId,
+    });
   }
 
   function handleResize(): void {
@@ -104,6 +125,7 @@ function start(art: Artwork) {
 
   window.addEventListener('resize', handleResize);
   window.addEventListener('keydown', (e) => {
+    if (document.activeElement?.tagName === 'INPUT') return;
     if (e.code === 'Escape' || e.code === 'KeyP') {
       if (engine.mode === 'playing') {
         engine.pause();
