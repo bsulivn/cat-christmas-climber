@@ -1,6 +1,7 @@
 import {
   BOUNCE_VELOCITY,
   DEFAULT_VIEW_HEIGHT,
+  GAME_SPEED_SCALE,
   JETPACK_BONUS_SCORE,
   JETPACK_DURATION,
   JETPACK_VELOCITY,
@@ -332,9 +333,12 @@ export class GameEngine {
     }
 
     // Critically-damped spring upward-only camera with subtle velocity lookahead
+    const lookaheadThreshold = 420 * GAME_SPEED_SCALE;
+    const lookaheadSpan = 700 * GAME_SPEED_SCALE;
     const rawLookahead =
-      this.player.vy < -420
-        ? clamp((-this.player.vy - 420) / 700, 0, 1) * (this.viewHeight * 0.085)
+      this.player.vy < -lookaheadThreshold
+        ? clamp((-this.player.vy - lookaheadThreshold) / lookaheadSpan, 0, 1) *
+          (this.viewHeight * 0.085)
         : 0;
     this.cameraLookahead = damp(this.cameraLookahead, rawLookahead, 8, dt);
 

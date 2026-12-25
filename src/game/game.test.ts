@@ -4,6 +4,10 @@ import {
   BOUNCE_VELOCITY,
   GRAVITY,
   HAZARD_MIN_SCORE,
+  JETPACK_DURATION,
+  JETPACK_VELOCITY,
+  ORNAMENT_VELOCITY,
+  SPRING_VELOCITY,
   WORLD_WIDTH,
 } from './constants';
 import {
@@ -163,6 +167,22 @@ describe('platform generator reachability & difficulty', () => {
       const gap = allSafe[i - 1].y - allSafe[i].y;
       expect(gap).toBeLessThan(maxJumpHeight);
     }
+  });
+
+  it('preserves exact jump heights and Star Boost climb distance at the tuned game speed', () => {
+    expect((BOUNCE_VELOCITY * BOUNCE_VELOCITY) / (2 * GRAVITY)).toBeCloseTo(
+      (690 * 690) / (2 * 1480),
+      6
+    );
+    expect((SPRING_VELOCITY * SPRING_VELOCITY) / (2 * GRAVITY)).toBeCloseTo(
+      (1120 * 1120) / (2 * 1480),
+      6
+    );
+    expect((ORNAMENT_VELOCITY * ORNAMENT_VELOCITY) / (2 * GRAVITY)).toBeCloseTo(
+      (940 * 940) / (2 * 1480),
+      6
+    );
+    expect(Math.abs(JETPACK_VELOCITY) * JETPACK_DURATION).toBeCloseTo(980 * 2.35, 6);
   });
 
   it('does not spawn hazards below HAZARD_MIN_SCORE', () => {

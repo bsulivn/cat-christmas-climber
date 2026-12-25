@@ -24,7 +24,8 @@ afterEach(() => {
 });
 
 describe('tilt and touch', () => {
-  it('requests access inside the tap, uses phone orientation and resumes tilt after the last finger', async () => {
+  it('requests access inside the tap, uses phone orientation and cleanly hands back to tilt after touch release', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const { input, dispatch, permission } = mobile();
     const grant = input.requestMotionPermissionIfNeeded();
     expect(permission).toHaveBeenCalledTimes(1);
@@ -38,12 +39,70 @@ describe('tilt and touch', () => {
     dispatch('pointercancel', { pointerId: 2 });
     expect(input.getInputState(0.02).steer).toBe(-1);
     dispatch('pointerup', { pointerId: 1 });
-    expect(input.getInputState(0.02).steer).toBeGreaterThan(0.99);
+    // Releasing touch must NOT immediately snap back to opposite tilt
+    expect(input.getInputState(0.02).steer).toBe(0);
+    // After cooldown + intentional tilt (leveling through neutral then tilting right), tilt resumes smoothly
+    vi.advanceTimersByTime(400);
+    dispatch('deviceorientation', { gamma: 0, beta: -17 });
+    expect(input.getInputState(0.02).steer).toBe(0);
+    dispatch('deviceorientation', { gamma: 26, beta: -17 });
+    expect(input.getInputState(0.3).steer).toBeGreaterThan(0.99);
     await input.requestMotionPermissionIfNeeded();
     expect(permission).toHaveBeenCalledTimes(1);
     input.setControlMode('touch');
     dispatch('deviceorientation', { gamma: 23 });
     expect(input.getInputState(0.2).steer).toBe(0);
+  });
+
+  it('never auto-switches direction on touch release when phone rests at an opposite tilt angle', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const { input, dispatch } = mobile();
+    await input.requestMotionPermissionIfNeeded();
+
+    // Phone is held comfortably tilted +14° right while user steers left with touch
+    dispatch('deviceorientation', { gamma: 14, beta: 0 });
+    dispatch('pointerdown', { pointerId: 1, clientX: 40 });
+    expect(input.getInputState(0.02).steer).toBe(-1);
+
+    // User lifts finger: must stay 0 (coast smoothly), never snap right
+    dispatch('pointerup', { pointerId: 1 });
+    expect(input.getInputState(0.02).steer).toBe(0);
+
+    // During cooldown, even with continued sensor readings at +14°, steer stays 0
+    vi.advanceTimersByTime(200);
+    dispatch('deviceorientation', { gamma: 14, beta: 0 });
+    expect(input.getInputState(0.02).steer).toBe(0);
+
+    // Even after cooldown, steady resting tilt (+14° ± small hand wobble) stays 0
+    vi.advanceTimersByTime(300);
+    dispatch('deviceorientation', { gamma: 16, beta: 0 });
+    expect(input.getInputState(0.05).steer).toBe(0);
+
+    // Once user intentionally tilts by >= 6° from the release angle, tilt smoothly re-engages
+    dispatch('deviceorientation', { gamma: 22, beta: 0 });
+    const reengaged = input.getInputState(0.02).steer;
+    expect(reengaged).toBeGreaterThan(0);
+    expect(reengaged).toBeLessThan(0.5); // smooth ramp from 0, not an instant snap
+  });
+
+  it('ignores small hand-hold tilt within deadzone and blocks tilt completely in touch mode', async () => {
+    const { input, dispatch } = mobile();
+    await input.requestMotionPermissionIfNeeded();
+
+    // Small resting tilt within 4.5° deadzone produces zero steer
+    dispatch('deviceorientation', { gamma: 4, beta: 0 });
+    expect(input.getInputState(0.3).steer).toBe(0);
+    dispatch('deviceorientation', { gamma: -4, beta: 0 });
+    expect(input.getInputState(0.3).steer).toBe(0);
+
+    // Touch-only mode never lets tilt interfere after touch release
+    input.setControlMode('touch');
+    dispatch('deviceorientation', { gamma: 25, beta: 0 });
+    dispatch('devicemotion', { accelerationIncludingGravity: { x: 6, y: 0, z: -8 } });
+    dispatch('pointerdown', { pointerId: 1, clientX: 30 });
+    expect(input.getInputState(0.02).steer).toBe(-1);
+    dispatch('pointerup', { pointerId: 1 });
+    expect(input.getInputState(0.02).steer).toBe(0);
   });
 
   it('rotates steering axes and ignores nulls', () => {

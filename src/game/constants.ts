@@ -1,21 +1,24 @@
 export const WORLD_WIDTH = 400;
 export const DEFAULT_VIEW_HEIGHT = 700;
 
-export const GRAVITY = 1480; // px / s^2
-export const MAX_FALL_SPEED = 980; // px / s
+/** Overall gameplay pace multiplier (0.85 = 15% gentler pace, preserving exact jump heights v^2 / 2g). */
+export const GAME_SPEED_SCALE = 0.85;
 
-export const BOUNCE_VELOCITY = -690; // ~160px max jump height
-export const SPRING_VELOCITY = -1120; // ~424px jump height
-export const ORNAMENT_VELOCITY = -940; // ~298px jump height
-export const STOMP_VELOCITY = -760;
-export const JETPACK_VELOCITY = -980;
-export const JETPACK_DURATION = 2.35; // seconds
+export const GRAVITY = 1480 * GAME_SPEED_SCALE * GAME_SPEED_SCALE; // 1069.3 px / s^2
+export const MAX_FALL_SPEED = 980 * GAME_SPEED_SCALE; // 833 px / s
+
+export const BOUNCE_VELOCITY = -690 * GAME_SPEED_SCALE; // ~160.8px exact jump height
+export const SPRING_VELOCITY = -1120 * GAME_SPEED_SCALE; // ~423.8px exact jump height
+export const ORNAMENT_VELOCITY = -940 * GAME_SPEED_SCALE; // ~298.5px exact jump height
+export const STOMP_VELOCITY = -760 * GAME_SPEED_SCALE;
+export const JETPACK_VELOCITY = -980 * GAME_SPEED_SCALE;
+export const JETPACK_DURATION = 2.35 / GAME_SPEED_SCALE; // ~2.76s (exact same climb distance)
 
 export const PLAYER_WIDTH = 42;
 export const PLAYER_HEIGHT = 48;
-export const PLAYER_MAX_SPEED_X = 360;
-export const PLAYER_ACCEL_X = 2400;
-export const PLAYER_FRICTION_X = 10;
+export const PLAYER_MAX_SPEED_X = 324; // ~10% gentler top speed for snappy horizontal control
+export const PLAYER_ACCEL_X = 2300;
+export const PLAYER_FRICTION_X = 10.5;
 
 export const PLATFORM_WIDTH = 74;
 export const PLATFORM_HEIGHT = 16;

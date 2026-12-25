@@ -29,13 +29,22 @@ export function touchWorldXToSteer(worldX: number, worldWidth = WORLD_WIDTH): -1
   return worldX < worldWidth / 2 ? -1 : 1;
 }
 
+const TILT_DEADZONE_DEG = 4.5;
+const TILT_MAX_DEG = 26;
+const TOUCH_RELEASE_COOLDOWN_MS = 350;
+const TILT_REENGAGE_DELTA_DEG = 6;
+
 export class InputController {
   private controlMode: ControlMode;
   private keys = new Set<string>();
+  private rawTiltDeg: number | null = null;
   private rawTiltSteer = 0;
   private smoothedTiltSteer = 0;
   private lastOrientation = -Infinity;
   private lastTilt = -Infinity;
+  private touchReleaseTime = -Infinity;
+  private tiltLatchDeg: number | null = null;
+  private tiltLockedUntilIntentional = false;
   private permissionPending?: Promise<ControlMode>;
   private noDataTimer?: ReturnType<typeof setTimeout>;
   private motionUnavailable = false;
@@ -79,8 +88,12 @@ export class InputController {
   }
 
   private resetTilt(): void {
+    this.rawTiltDeg = null;
     this.rawTiltSteer = this.smoothedTiltSteer = 0;
     this.lastOrientation = this.lastTilt = -Infinity;
+    this.touchReleaseTime = -Infinity;
+    this.tiltLatchDeg = null;
+    this.tiltLockedUntilIntentional = false;
   }
 
   // Call directly from the Play or Tilt tap, before any await or audio setup.
@@ -120,6 +133,7 @@ export class InputController {
   }
 
   private handleDeviceOrientation = (e: DeviceOrientationEvent): void => {
+    if (this.controlMode !== 'tilt') return;
     const tilt = screenTilt(e.gamma, e.beta, screenAngle());
     if (tilt === null) return;
     this.lastOrientation = performance.now();
@@ -127,6 +141,7 @@ export class InputController {
   };
 
   private handleDeviceMotion = (e: DeviceMotionEvent): void => {
+    if (this.controlMode !== 'tilt') return;
     // Use gravity when the browser supplies motion but no usable orientation.
     if (performance.now() - this.lastOrientation < 350) return;
     const gravity = e.accelerationIncludingGravity;
@@ -143,17 +158,16 @@ export class InputController {
   private applyTilt(g: number): void {
     if (this.lastTilt === -Infinity) clearTimeout(this.noDataTimer);
     this.lastTilt = performance.now();
-    const deadzone = 2.2;
-    const maxTilt = 26;
-    if (Math.abs(g) < deadzone) {
+    this.rawTiltDeg = g;
+    if (Math.abs(g) < TILT_DEADZONE_DEG) {
       this.rawTiltSteer = 0;
     } else {
-      const linear = clamp((Math.abs(g) - deadzone) / (maxTilt - deadzone), 0, 1);
+      const linear = clamp((Math.abs(g) - TILT_DEADZONE_DEG) / (TILT_MAX_DEG - TILT_DEADZONE_DEG), 0, 1);
       // Gentle response curve for micro-precision near center, confident edge speed
       const curved = Math.pow(linear, 1.3);
       this.rawTiltSteer = Math.sign(g) * curved;
     }
-  };
+  }
 
   private bindEvents(): void {
     window.addEventListener('keydown', this.handleKeyDown);
@@ -194,6 +208,7 @@ export class InputController {
     const worldX = this.clientXToWorldX(e.clientX);
     this.activePointers = this.activePointers.filter((p) => p.id !== e.pointerId);
     this.activePointers.push({ id: e.pointerId, worldX });
+    this.smoothedTiltSteer = 0;
     if (e.target === this.canvas && typeof this.canvas.setPointerCapture === 'function') {
       try {
         this.canvas.setPointerCapture(e.pointerId);
@@ -210,8 +225,25 @@ export class InputController {
   };
 
   private handlePointerUp = (e: PointerEvent): void => {
+    const hadPointers = this.activePointers.length > 0;
     this.activePointers = this.activePointers.filter((p) => p.id !== e.pointerId);
+    if (hadPointers && this.activePointers.length === 0) {
+      this.onLastPointerReleased();
+    }
   };
+
+  private onLastPointerReleased(): void {
+    const now = typeof performance !== 'undefined' ? performance.now() : this.lastSampleTime;
+    this.smoothedTiltSteer = 0;
+    this.touchReleaseTime = now;
+    if (this.lastTilt !== -Infinity && now - this.lastTilt > 750) {
+      this.rawTiltDeg = null;
+      this.rawTiltSteer = 0;
+      this.lastOrientation = this.lastTilt = -Infinity;
+    }
+    this.tiltLatchDeg = this.rawTiltDeg;
+    this.tiltLockedUntilIntentional = true;
+  }
 
   private clearPointers = (): void => {
     this.activePointers = [];
@@ -224,18 +256,41 @@ export class InputController {
    * Passing `dt` explicitly allows deterministic testing; otherwise uses wall clock.
    */
   getInputState(dtOverride?: number): InputState {
+    const now = typeof performance !== 'undefined' ? performance.now() : this.lastSampleTime;
     let dt = dtOverride;
     if (dt === undefined) {
-      const now = typeof performance !== 'undefined' ? performance.now() : this.lastSampleTime;
       dt = Math.min(0.05, Math.max(0, (now - this.lastSampleTime) / 1000));
       this.lastSampleTime = now;
     }
 
-    if (this.lastTilt !== -Infinity && performance.now() - this.lastTilt > 750) this.resetTilt();
-    // Smooth tilt with responsive low-pass filter to eliminate gyro micro-jitter
-    this.smoothedTiltSteer = damp(this.smoothedTiltSteer, this.rawTiltSteer, 22, dt);
-    if (Math.abs(this.smoothedTiltSteer) < 0.004 && this.rawTiltSteer === 0) {
+    if (this.lastTilt !== -Infinity && now - this.lastTilt > 750) {
+      this.resetTilt();
+    }
+
+    const hasTouch = this.activePointers.length > 0;
+    if (hasTouch) {
       this.smoothedTiltSteer = 0;
+    } else if (this.controlMode === 'tilt') {
+      if (this.tiltLockedUntilIntentional) {
+        const cooldownDone = now - this.touchReleaseTime >= TOUCH_RELEASE_COOLDOWN_MS;
+        if (cooldownDone && this.rawTiltDeg !== null) {
+          const returnedToNeutral = Math.abs(this.rawTiltDeg) <= TILT_DEADZONE_DEG;
+          const movedIntentionally =
+            this.tiltLatchDeg === null ||
+            Math.abs(this.rawTiltDeg - this.tiltLatchDeg) >= TILT_REENGAGE_DELTA_DEG;
+          if (returnedToNeutral || movedIntentionally) {
+            this.tiltLockedUntilIntentional = false;
+            this.tiltLatchDeg = null;
+          }
+        }
+      }
+
+      const targetTiltSteer = this.tiltLockedUntilIntentional ? 0 : this.rawTiltSteer;
+      // Smooth tilt with responsive low-pass filter to eliminate gyro micro-jitter
+      this.smoothedTiltSteer = damp(this.smoothedTiltSteer, targetTiltSteer, 18, dt);
+      if (Math.abs(this.smoothedTiltSteer) < 0.004 && targetTiltSteer === 0) {
+        this.smoothedTiltSteer = 0;
+      }
     }
 
     // Keyboard always works on desktop
@@ -250,7 +305,7 @@ export class InputController {
     // Holding the left half ALWAYS moves left (including wrapping across the left edge);
     // holding the right half ALWAYS moves right. Sliding across center flips immediately,
     // and pressing a second thumb overrides until released.
-    if (this.activePointers.length > 0) {
+    if (hasTouch) {
       const latest = this.activePointers[this.activePointers.length - 1];
       return {
         steer: touchWorldXToSteer(latest.worldX, WORLD_WIDTH),

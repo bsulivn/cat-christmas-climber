@@ -1,4 +1,5 @@
 import {
+  GAME_SPEED_SCALE,
   HAZARD_MIN_SCORE,
   PLATFORM_HEIGHT,
   PLATFORM_WIDTH,
@@ -159,7 +160,7 @@ export function generateUpTo(
         baseX: hx,
         baseY: nextY - 64,
         range: 48 + rng() * 34,
-        speed: 1.4 + diff * 1.0 + rng() * 0.4,
+        speed: (1.4 + diff * 1.0 + rng() * 0.4) * GAME_SPEED_SCALE,
         phase: rng() * Math.PI * 2,
         seed: rng() * 1000,
         defeated: false,
@@ -251,7 +252,7 @@ function makePlatform(
     baseX: x,
     baseY: y,
     moveRange,
-    moveSpeed: 1.3 + rng() * 1.1,
+    moveSpeed: (1.3 + rng() * 1.1) * GAME_SPEED_SCALE,
     movePhase: rng() * Math.PI * 2,
     broken: false,
     fadeAlpha: 1,
