@@ -1,3 +1,4 @@
+import { clamp, damp } from '../game/motion';
 import type { ControlMode, InputState } from '../game/types';
 
 interface DeviceOrientationEventiOS extends DeviceOrientationEvent {
@@ -7,12 +8,15 @@ interface DeviceOrientationEventiOS extends DeviceOrientationEvent {
 export class InputController {
   private controlMode: ControlMode;
   private keys = new Set<string>();
-  private tiltSteer = 0;
+  private rawTiltSteer = 0;
+  private smoothedTiltSteer = 0;
   private tiltSupported = false;
   private tiltListening = false;
   private pointerDown = false;
-  private dragTargetX: number | null = null;
+  private rawDragTargetX: number | null = null;
+  private smoothedDragTargetX: number | null = null;
   private tapSteer = 0;
+  private lastSampleTime = 0;
   private clientXToWorldX: (clientX: number) => number;
   private canvas: HTMLCanvasElement;
 
@@ -24,6 +28,7 @@ export class InputController {
     this.canvas = canvas;
     this.controlMode = initialMode;
     this.clientXToWorldX = clientXToWorldX;
+    this.lastSampleTime = typeof performance !== 'undefined' ? performance.now() : 0;
     this.bindEvents();
   }
 
@@ -83,14 +88,16 @@ export class InputController {
     if (e.gamma === null || !Number.isFinite(e.gamma)) return;
     this.tiltSupported = true;
     // gamma is left/right tilt in degrees [-90, 90]
-    const deadzone = 2.5;
+    const deadzone = 2.2;
     const maxTilt = 26;
     const g = e.gamma;
     if (Math.abs(g) < deadzone) {
-      this.tiltSteer = 0;
+      this.rawTiltSteer = 0;
     } else {
-      const signed = Math.sign(g) * ((Math.abs(g) - deadzone) / (maxTilt - deadzone));
-      this.tiltSteer = Math.max(-1, Math.min(1, signed));
+      const linear = clamp((Math.abs(g) - deadzone) / (maxTilt - deadzone), 0, 1);
+      // Gentle response curve for micro-precision near center, confident edge speed
+      const curved = Math.pow(linear, 1.3);
+      this.rawTiltSteer = Math.sign(g) * curved;
     }
   };
 
@@ -122,22 +129,51 @@ export class InputController {
   private handlePointerDown = (e: PointerEvent): void => {
     this.pointerDown = true;
     const worldX = this.clientXToWorldX(e.clientX);
-    this.dragTargetX = worldX;
+    this.rawDragTargetX = worldX;
+    // Snap immediately on touchdown so initial response has zero latency
+    this.smoothedDragTargetX = worldX;
     this.tapSteer = worldX < 200 ? -1 : 1;
   };
 
   private handlePointerMove = (e: PointerEvent): void => {
     if (!this.pointerDown) return;
-    this.dragTargetX = this.clientXToWorldX(e.clientX);
+    this.rawDragTargetX = this.clientXToWorldX(e.clientX);
   };
 
   private handlePointerUp = (): void => {
     this.pointerDown = false;
-    this.dragTargetX = null;
+    this.rawDragTargetX = null;
+    this.smoothedDragTargetX = null;
     this.tapSteer = 0;
   };
 
-  getInputState(): InputState {
+  /**
+   * Advances smooth low-pass input filters and returns the current InputState.
+   * Passing `dt` explicitly allows deterministic testing; otherwise uses wall clock.
+   */
+  getInputState(dtOverride?: number): InputState {
+    let dt = dtOverride;
+    if (dt === undefined) {
+      const now = typeof performance !== 'undefined' ? performance.now() : this.lastSampleTime;
+      dt = Math.min(0.05, Math.max(0, (now - this.lastSampleTime) / 1000));
+      this.lastSampleTime = now;
+    }
+
+    // Smooth tilt with responsive low-pass filter to eliminate gyro micro-jitter
+    this.smoothedTiltSteer = damp(this.smoothedTiltSteer, this.rawTiltSteer, 22, dt);
+    if (Math.abs(this.smoothedTiltSteer) < 0.004 && this.rawTiltSteer === 0) {
+      this.smoothedTiltSteer = 0;
+    }
+
+    // Smooth touch-drag target to eliminate 60Hz touch-digitizer stair-stepping on 120Hz displays
+    if (this.pointerDown && this.rawDragTargetX !== null) {
+      if (this.smoothedDragTargetX === null) {
+        this.smoothedDragTargetX = this.rawDragTargetX;
+      } else {
+        this.smoothedDragTargetX = damp(this.smoothedDragTargetX, this.rawDragTargetX, 42, dt);
+      }
+    }
+
     // Keyboard always works on desktop
     let keySteer = 0;
     if (this.keys.has('ArrowLeft') || this.keys.has('KeyA')) keySteer -= 1;
@@ -147,13 +183,13 @@ export class InputController {
     }
 
     // Active pointer drag always works as immediate tactile control
-    if (this.pointerDown && this.dragTargetX !== null) {
-      return { steer: this.tapSteer, dragTargetX: this.dragTargetX };
+    if (this.pointerDown && this.smoothedDragTargetX !== null) {
+      return { steer: this.tapSteer, dragTargetX: this.smoothedDragTargetX };
     }
 
     // Tilt mode when active and receiving gyro data
     if (this.controlMode === 'tilt' && this.tiltSupported) {
-      return { steer: this.tiltSteer, dragTargetX: null };
+      return { steer: this.smoothedTiltSteer, dragTargetX: null };
     }
 
     return { steer: 0, dragTargetX: null };

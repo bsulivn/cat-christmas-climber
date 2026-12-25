@@ -1,4 +1,5 @@
 import { WORLD_WIDTH } from '../game/constants';
+import { clamp, lerp, lerpWrapped, smoothstep } from '../game/motion';
 import type { CatId, Player } from '../game/types';
 import type { Sprites } from './art';
 
@@ -99,29 +100,123 @@ export function createCoats(sprites: Sprites): Coats {
   return { ollie, ginger: variant('ginger'), tuxedo: variant('tuxedo'), calico: variant('calico') };
 }
 
-export function drawCat(ctx: CanvasRenderingContext2D, player: Player, coats: Coats) {
-  const { catId, facing, squash, x, y } = player;
-  const pose = player.jetpackTimer > 0 ? 'boost' : player.vy < 0 ? 'jump' : 'fall';
-  const sprite = coats[catId][pose];
-  // The tail and hat extend well past the body. Centre the paws on the
-  // landing point in each pose and keep the feet fixed through compression.
-  const pivot = { jump: 0.58, fall: 0.57, boost: 0.44 }[pose];
-  const stretch = squash > 0 ? squash * (8 * squash - 1.2) : squash * 0.45;
-  const height = pose === 'fall' ? 121 : 137;
-  const width = height * sprite.width / sprite.height;
-  const scaleX = (1 + stretch * 0.65) * facing;
-  const extent = width * Math.abs(scaleX) * Math.max(pivot, 1 - pivot);
+const POSE_METRICS: Record<Pose, { pivot: number; height: number }> = {
+  jump: { pivot: 0.58, height: 137 },
+  fall: { pivot: 0.57, height: 121 },
+  boost: { pivot: 0.44, height: 137 },
+};
+
+function drawPoseSprite(
+  ctx: CanvasRenderingContext2D,
+  coat: Coat,
+  pose: Pose,
+  alpha: number,
+  heightOverride?: number
+) {
+  if (alpha <= 0.01) return;
+  const sprite = coat[pose];
+  const { pivot, height: baseHeight } = POSE_METRICS[pose];
+  const height = heightOverride ?? baseHeight;
+  const width = (height * sprite.width) / sprite.height;
+  ctx.save();
+  ctx.globalAlpha *= clamp(alpha, 0, 1);
+  ctx.drawImage(sprite, -width * pivot, -height, width, height);
+  ctx.restore();
+}
+
+export function drawCat(
+  ctx: CanvasRenderingContext2D,
+  player: Player,
+  coats: Coats,
+  alpha = 1,
+  time = 0
+) {
+  const x = lerpWrapped(player.prevX ?? player.x, player.x, alpha, WORLD_WIDTH);
+  const y = lerp(player.prevY ?? player.y, player.y, alpha);
+  const facingScale = lerp(
+    player.prevFacingScale ?? player.facing,
+    player.facingScale ?? player.facing,
+    alpha
+  );
+  const tilt = lerp(player.prevTilt ?? 0, player.tilt ?? 0, alpha);
+  const squash = lerp(player.prevSquash ?? player.squash, player.squash, alpha);
+
+  const defaultFall = player.vy < 0 ? 0 : 1;
+  const fallBlend = clamp(
+    lerp(player.prevFallBlend ?? defaultFall, player.fallBlend ?? defaultFall, alpha),
+    0,
+    1
+  );
+  const defaultBoost = player.jetpackTimer > 0 ? 1 : 0;
+  const boostBlend = clamp(
+    lerp(player.prevBoostBlend ?? defaultBoost, player.boostBlend ?? defaultBoost, alpha),
+    0,
+    1
+  );
+
+  // Subtle vertical spring pop right at the midpoint of a horizontal turnaround
+  const absFacing = Math.abs(facingScale);
+  const turnPop = (1 - Math.min(1, absFacing)) * 0.045;
+  const scaleY = clamp(1 - squash + turnPop, 0.72, 1.32);
+  const scaleXMag = clamp(1 / Math.sqrt(scaleY), 0.78, 1.28);
+  const signedFacing =
+    absFacing < 0.06 ? (facingScale < 0 ? -0.06 : 0.06) : facingScale;
+  const scaleX = scaleXMag * signedFacing;
+
+  const coat = coats[player.catId];
+  // Smoothly align jump (137) and fall (121) heights during the brief apex crossfade
+  const airHeight = lerp(POSE_METRICS.jump.height, POSE_METRICS.fall.height, fallBlend);
+  const maxWidth = 155 * scaleXMag;
+
   for (const cx of [x, x - WORLD_WIDTH, x + WORLD_WIDTH]) {
-    if (cx < -extent || cx > WORLD_WIDTH + extent) continue;
+    if (cx < -maxWidth || cx > WORLD_WIDTH + maxWidth) continue;
     ctx.save();
     ctx.translate(cx, y + 2);
-    ctx.scale(scaleX, 1 - stretch);
-    const halo = ctx.createRadialGradient(0, -height / 2, 10, 0, -height / 2, height * 0.65);
-    halo.addColorStop(0, '#ffc65780');
+    // Rotate around the cat's center of mass in world space before horizontal flip
+    ctx.translate(0, -52);
+    ctx.rotate(tilt);
+    ctx.translate(0, 52);
+    ctx.scale(scaleX, scaleY);
+
+    // Warm festive halo that gently swells and pulses during Star Boost
+    const boostPulse = boostBlend > 0.01 ? 1 + Math.sin(time * 14) * 0.08 * boostBlend : 1;
+    const haloHeight = lerp(airHeight, POSE_METRICS.boost.height, boostBlend);
+    const haloRadius = haloHeight * (0.65 + boostBlend * 0.22) * boostPulse;
+    const halo = ctx.createRadialGradient(
+      0,
+      -haloHeight / 2,
+      10,
+      0,
+      -haloHeight / 2,
+      haloRadius
+    );
+    halo.addColorStop(0, boostBlend > 0.05 ? '#ffd466b0' : '#ffc65780');
     halo.addColorStop(1, '#ffda7400');
     ctx.fillStyle = halo;
-    ctx.fillRect(-height, -height * 1.2, height * 2, height * 1.4);
-    ctx.drawImage(sprite, -width * pivot, -height, width, height);
+    ctx.fillRect(-haloHeight * 1.1, -haloHeight * 1.3, haloHeight * 2.2, haloHeight * 1.6);
+
+    // Solid-preserving pose crossfade: avoids translucent washout at transition midpoints
+    if (boostBlend >= 0.985) {
+      drawPoseSprite(ctx, coat, 'boost', 1);
+    } else {
+      const airAlpha = boostBlend > 0.015 ? clamp((1 - boostBlend) * 1.4, 0, 1) : 1;
+      if (fallBlend <= 0.015) {
+        drawPoseSprite(ctx, coat, 'jump', airAlpha);
+      } else if (fallBlend >= 0.985) {
+        drawPoseSprite(ctx, coat, 'fall', airAlpha);
+      } else {
+        const jumpAlpha = clamp((1 - fallBlend) * 1.45, 0, 1) * airAlpha;
+        const fallAlpha = smoothstep(0, 0.85, fallBlend) * airAlpha;
+        drawPoseSprite(ctx, coat, 'jump', jumpAlpha, lerp(POSE_METRICS.jump.height, airHeight, 0.45));
+        drawPoseSprite(ctx, coat, 'fall', fallAlpha, lerp(POSE_METRICS.fall.height, airHeight, 0.45));
+      }
+
+      if (boostBlend > 0.015) {
+        const boostAlpha = smoothstep(0, 0.85, boostBlend);
+        drawPoseSprite(ctx, coat, 'boost', boostAlpha);
+      }
+    }
+
     ctx.restore();
   }
 }
