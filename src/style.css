@@ -141,22 +141,22 @@ button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
 [data-title-panel] { margin-top: clamp(7cqw, 10dvh, 26cqw); }
 
 .game-title {
-  margin: 1cqw 0;
+  margin: 2cqw 0 1cqw;
   font-family: "Christmas Mallow", var(--font);
   font-weight: 400;
-  font-size: 10.5cqw;
-  line-height: 1.06;
-  letter-spacing: 0.02em;
+  font-size: 5.4cqw;
+  line-height: 1.28;
+  letter-spacing: 0.01em;
   text-shadow: 0 3px #071324, 0 0 18px #ffc76638;
 }
 
 .game-title em {
   color: var(--gold);
-  font-size: 1.24em;
+  font-size: 1.15em;
   font-style: italic;
 }
 
-.game-subtitle { margin: 4cqw 0 2cqw; font-size: max(13px, 3.6cqw); }
+.game-subtitle { margin: 3.5cqw 0 2.5cqw; font-size: max(13px, 3.6cqw); }
 
 .cat-grid {
   display: grid;
