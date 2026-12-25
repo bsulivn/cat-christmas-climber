@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { touchWorldXToSteer } from '../input/input';
+import { GameEngine } from './engine';
 import {
   BOUNCE_VELOCITY,
   GRAVITY,
@@ -213,5 +214,90 @@ describe('touch left/right steering', () => {
       expect(p.vx).toBeLessThan(0);
       expect(p.facing).toBe(-1);
     }
+  });
+});
+
+describe('death report tracking', () => {
+  it('records fall death cause when player drops below the viewport', () => {
+    const onGameOver = vi.fn();
+    const engine = new GameEngine(0, 'ollie', { onGameOver });
+    engine.startGame('ollie');
+    engine.platforms = [];
+    engine.player.y = engine.cameraY + engine.viewHeight + engine.player.height + 40;
+    engine.player.vy = 200;
+
+    engine.stepFixed(1 / 120, { steer: 0, dragTargetX: null });
+
+    expect(engine.mode).toBe('gameover');
+    expect(engine.getSnapshot().deathCause).toBe('fall');
+    expect(onGameOver).toHaveBeenCalledWith(expect.any(Number), expect.any(Boolean), { cause: 'fall' });
+  });
+
+  it('records gingerbread hazard death cause and impact coordinates', () => {
+    const onGameOver = vi.fn();
+    const engine = new GameEngine(0, 'ollie', { onGameOver });
+    engine.startGame('ollie');
+    engine.hazards = [{
+      id: 1,
+      kind: 'gingerbread',
+      x: 200,
+      y: 360,
+      radius: 19,
+      baseX: 200,
+      baseY: 360,
+      range: 0,
+      speed: 0,
+      phase: 0,
+      seed: 1,
+      defeated: false,
+      defeatVy: 0,
+    }];
+    engine.player.x = 200;
+    engine.player.y = 394;
+    engine.player.vy = -240;
+
+    engine.stepFixed(1 / 120, { steer: 0, dragTargetX: null });
+
+    const snap = engine.getSnapshot();
+    expect(snap.mode).toBe('gameover');
+    expect(snap.deathCause).toBe('gingerbread');
+    expect(snap.deathReport?.impactX).toBeCloseTo(200, 0);
+    expect(onGameOver).toHaveBeenCalledWith(
+      expect.any(Number),
+      expect.any(Boolean),
+      expect.objectContaining({ cause: 'gingerbread' })
+    );
+
+    // Starting a fresh run clears deathCause
+    engine.startGame('ollie');
+    expect(engine.getSnapshot().deathCause).toBeNull();
+  });
+
+  it('records ornament hazard death cause when hit by a swinging ornament', () => {
+    const engine = new GameEngine(0, 'ollie');
+    engine.startGame('ollie');
+    engine.hazards = [{
+      id: 2,
+      kind: 'swing-ornament',
+      x: 200,
+      y: 360,
+      radius: 19,
+      baseX: 200,
+      baseY: 360,
+      range: 0,
+      speed: 0,
+      phase: 0,
+      seed: 2,
+      defeated: false,
+      defeatVy: 0,
+    }];
+    engine.player.x = 200;
+    engine.player.y = 394;
+    engine.player.vy = -240;
+
+    engine.stepFixed(1 / 120, { steer: 0, dragTargetX: null });
+
+    expect(engine.mode).toBe('gameover');
+    expect(engine.getSnapshot().deathCause).toBe('ornament');
   });
 });

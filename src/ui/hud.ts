@@ -48,6 +48,10 @@ export class GameUI {
   private goScore!: HTMLElement;
   private goBest!: HTMLElement;
   private goNewBest!: HTMLElement;
+  private deathReportEl!: HTMLElement;
+  private deathThumb!: HTMLImageElement;
+  private deathLabel!: HTMLElement;
+  private deathTitle!: HTMLElement;
   private lbForm!: HTMLFormElement;
   private lbNameInput!: HTMLInputElement;
   private goLbList!: HTMLElement;
@@ -115,6 +119,13 @@ export class GameUI {
         <div class="overlay-panel hidden" data-gameover-panel>
           <div class="new-best-banner hidden" data-new-best>NEW BEST SCORE!</div>
           <h2 class="game-title">Timber!</h2>
+          <div class="death-report hidden" data-death-report>
+            <img class="death-thumb hidden" data-death-thumb alt="" />
+            <div class="death-text">
+              <div class="death-label" data-death-label></div>
+              <div class="death-title" data-death-title></div>
+            </div>
+          </div>
           <div class="score-summary">
             <div class="score-stat">
               <div class="score-stat-label">SCORE</div>
@@ -166,6 +177,10 @@ export class GameUI {
     this.goScore = this.root.querySelector('[data-go-score]')!;
     this.goBest = this.root.querySelector('[data-go-best]')!;
     this.goNewBest = this.root.querySelector('[data-new-best]')!;
+    this.deathReportEl = this.root.querySelector('[data-death-report]')!;
+    this.deathThumb = this.root.querySelector('[data-death-thumb]')!;
+    this.deathLabel = this.root.querySelector('[data-death-label]')!;
+    this.deathTitle = this.root.querySelector('[data-death-title]')!;
     this.lbForm = this.root.querySelector('[data-lb-form]')!;
     this.lbNameInput = this.root.querySelector('[data-lb-input]')!;
     this.goLbList = this.root.querySelector('[data-go-lb-list]')!;
@@ -256,7 +271,8 @@ export class GameUI {
     controlMode: ControlMode,
     lb: LeaderboardViewState,
     theme: Theme,
-    motionUnavailable: boolean
+    motionUnavailable: boolean,
+    deathSnapshotUrl: string | null = null
   ): void {
     // Update selected cat highlight
     for (const [id, btn] of this.catButtons) {
@@ -320,6 +336,32 @@ export class GameUI {
       this.goScore.textContent = snapshot.score.toLocaleString();
       this.goBest.textContent = snapshot.bestScore.toLocaleString();
       this.goNewBest.classList.toggle('hidden', !snapshot.isNewBest);
+
+      // Death Report
+      const cause = snapshot.deathCause;
+      this.deathReportEl.classList.toggle('hidden', cause === null);
+      this.deathReportEl.classList.toggle('death-report--fall', cause === 'fall');
+      if (cause === 'fall') {
+        this.deathThumb.classList.add('hidden');
+        this.deathThumb.removeAttribute('src');
+        this.deathLabel.classList.add('hidden');
+        this.deathTitle.textContent = 'Fell out of the tree!';
+      } else if (cause === 'gingerbread' || cause === 'ornament') {
+        const isCookie = cause === 'gingerbread';
+        const fallback = isCookie
+          ? './assets/sprites/hazard-gingerbread.png'
+          : './assets/sprites/hazard-ornament.png';
+        const enemyName = isCookie ? 'Angry Gingerbread' : 'Spiky Ornament';
+        this.deathThumb.classList.remove('hidden');
+        const nextSrc = deathSnapshotUrl || fallback;
+        if (this.deathThumb.getAttribute('src') !== nextSrc) {
+          this.deathThumb.src = nextSrc;
+        }
+        this.deathThumb.alt = `${enemyName} impact snapshot`;
+        this.deathLabel.classList.remove('hidden');
+        this.deathLabel.textContent = 'KILLED BY';
+        this.deathTitle.textContent = enemyName;
+      }
 
       const hasScore = snapshot.score > 0;
       const catName = CAT_PROFILES.find(c => c.id === snapshot.catId)?.name ?? 'Festive Cat';

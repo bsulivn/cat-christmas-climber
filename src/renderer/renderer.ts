@@ -10,7 +10,7 @@ import {
   lerpWrapped,
   smoothstep,
 } from '../game/motion';
-import type { BoostTrailPoint, FloatingText, Hazard, Particle, Platform } from '../game/types';
+import type { BoostTrailPoint, DeathReport, FloatingText, Hazard, Particle, Platform } from '../game/types';
 import type { Artwork } from './art';
 import { PineBackground } from './background';
 import { drawCat } from './cats';
@@ -57,6 +57,34 @@ export class GameRenderer {
     if (rect.width <= 0) return WORLD_WIDTH / 2;
     const norm = (clientX - rect.left) / rect.width;
     return Math.max(0, Math.min(WORLD_WIDTH, norm * WORLD_WIDTH));
+  }
+
+  captureImpactSnapshot(engine: GameEngine, report: DeathReport): string | null {
+    if (report.cause === 'fall') return null;
+    try {
+      // Render the exact impact frame before cropping
+      this.render(engine);
+      const cw = this.canvas.width;
+      const ch = this.canvas.height;
+      if (cw <= 0 || ch <= 0) return null;
+
+      const cropPx = Math.min(cw, ch, Math.max(64, Math.round(124 * this.scale)));
+      const cx = (report.impactX ?? engine.player.x) * this.scale;
+      const cy = ((report.impactY ?? engine.player.y) - engine.cameraY) * this.scale;
+      const sx = clamp(Math.round(cx - cropPx / 2), 0, Math.max(0, cw - cropPx));
+      const sy = clamp(Math.round(cy - cropPx / 2), 0, Math.max(0, ch - cropPx));
+
+      const out = document.createElement('canvas');
+      out.width = 128;
+      out.height = 128;
+      const octx = out.getContext('2d');
+      if (!octx) return null;
+      octx.imageSmoothingQuality = 'high';
+      octx.drawImage(this.canvas, sx, sy, cropPx, cropPx, 0, 0, 128, 128);
+      return out.toDataURL('image/png');
+    } catch {
+      return null;
+    }
   }
 
   render(engine: GameEngine): void {

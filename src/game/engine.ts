@@ -41,6 +41,7 @@ import {
 import type {
   BoostTrailPoint,
   CatId,
+  DeathReport,
   FloatingText,
   GameEvents,
   GameMode,
@@ -65,6 +66,7 @@ export class GameEngine {
   bonusScore = 0;
   bestScore = 0;
   hasBeatenBestThisRun = false;
+  deathReport: DeathReport | null = null;
   elapsed = 0;
   prevElapsed = 0;
 
@@ -174,6 +176,7 @@ export class GameEngine {
     this.score = 0;
     this.bonusScore = 0;
     this.hasBeatenBestThisRun = false;
+    this.deathReport = null;
     this.particles = [];
     this.floatingTexts = [];
     this.boostTrail = [];
@@ -220,6 +223,8 @@ export class GameEngine {
       heightMeters: Math.max(0, Math.floor((this.originY - this.player.y) / 28)),
       catId: this.player.catId,
       isNewBest: this.hasBeatenBestThisRun,
+      deathCause: this.deathReport?.cause ?? null,
+      deathReport: this.deathReport,
     };
   }
 
@@ -327,7 +332,11 @@ export class GameEngine {
         this.events.onStomp?.();
       } else if (hit === 'hit') {
         this.addShake(7.0);
-        this.triggerGameOver();
+        this.triggerGameOver({
+          cause: hazard.kind === 'gingerbread' ? 'gingerbread' : 'ornament',
+          impactX: hazard.x * 0.65 + this.player.x * 0.35,
+          impactY: hazard.y * 0.65 + (this.player.y - this.player.height * 0.5) * 0.35,
+        });
         return;
       }
     }
@@ -413,7 +422,7 @@ export class GameEngine {
 
     // Check fall below screen
     if (this.player.y - this.player.height > this.cameraY + this.viewHeight + 24) {
-      this.triggerGameOver();
+      this.triggerGameOver({ cause: 'fall' });
     }
   }
 
@@ -564,9 +573,10 @@ export class GameEngine {
     this.events.onBounce?.();
   }
 
-  private triggerGameOver(): void {
+  private triggerGameOver(report: DeathReport): void {
     this.mode = 'gameover';
-    this.events.onGameOver?.(Math.floor(this.score), this.hasBeatenBestThisRun);
+    this.deathReport = report;
+    this.events.onGameOver?.(Math.floor(this.score), this.hasBeatenBestThisRun, report);
   }
 
   private spawnSplinters(x: number, y: number): void {

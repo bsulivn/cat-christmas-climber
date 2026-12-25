@@ -15,6 +15,14 @@ export type PowerUpKind = 'spring' | 'ornament' | 'jetpack';
 
 export type HazardKind = 'gingerbread' | 'swing-ornament';
 
+export type DeathCause = 'fall' | 'gingerbread' | 'ornament';
+
+export interface DeathReport {
+  cause: DeathCause;
+  impactX?: number;
+  impactY?: number;
+}
+
 export interface Platform {
   id: number;
   x: number; // left edge in world space
@@ -168,7 +176,7 @@ export interface GameEvents {
   onJetpack?: () => void;
   onStomp?: () => void;
   onHighScore?: () => void;
-  onGameOver?: (score: number, isNewBest: boolean) => void;
+  onGameOver?: (score: number, isNewBest: boolean, report: DeathReport) => void;
 }
 
 export interface GameSnapshot {
@@ -178,4 +186,6 @@ export interface GameSnapshot {
   heightMeters: number;
   catId: CatId;
   isNewBest: boolean;
+  deathCause: DeathCause | null;
+  deathReport: DeathReport | null;
 }

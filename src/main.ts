@@ -47,6 +47,7 @@ function start(art: Artwork) {
   let board: 'loading' | 'global' | 'offline' = 'loading';
   let runId = '';
   let requestVersion = 0;
+  let deathSnapshotUrl: string | null = null;
 
   function createRunId(): string {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -124,10 +125,12 @@ function start(art: Artwork) {
     onJetpack: () => sound.playJetpack(),
     onStomp: () => sound.playStomp(),
     onHighScore: () => sound.playHighScore(),
-    onGameOver: (score) => {
+    onGameOver: (score, _isNewBest, report) => {
       sound.playGameOver();
       submittedEntryId = null;
       submission = 'idle';
+      deathSnapshotUrl =
+        report.cause === 'fall' ? null : renderer.captureImpactSnapshot(engine, report);
       if (score > loadBestScore()) {
         saveBestScore(score);
       }
@@ -151,6 +154,7 @@ function start(art: Artwork) {
       await permission;
       submittedEntryId = null;
       submission = 'idle';
+      deathSnapshotUrl = null;
       runId = createRunId();
       requestVersion++;
       engine.startGame(engine.player.catId);
@@ -187,6 +191,7 @@ function start(art: Artwork) {
     onBackToTitle: () => {
       submittedEntryId = null;
       submission = 'idle';
+      deathSnapshotUrl = null;
       engine.resetWorld(engine.player.catId, 'title');
       syncUI();
     },
@@ -200,7 +205,7 @@ function start(art: Artwork) {
       entries: leaderboardEntries,
       lastPlayerName: loadLastPlayerName(),
       submittedEntryId, board, submission,
-    }, theme, input.isMotionUnavailable());
+    }, theme, input.isMotionUnavailable(), deathSnapshotUrl);
   }
 
   function handleResize(): void {
