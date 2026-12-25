@@ -1,8 +1,55 @@
 import { CAT_PROFILES } from '../game/constants';
 import type { CatId, ControlMode, GameSnapshot } from '../game/types';
 import type { Artwork } from '../renderer/art';
+import { drawCatPortrait } from '../renderer/cats';
 import type { LeaderboardEntry } from '../storage';
 import { paintScore } from './score';
+
+const HUD_STAR_SVG = `
+  <svg class="hud-star-icon" viewBox="0 0 48 48" aria-hidden="true">
+    <defs>
+      <linearGradient id="hudStarGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#fff8c9" />
+        <stop offset="50%" stop-color="#ffd452" />
+        <stop offset="100%" stop-color="#d98918" />
+      </linearGradient>
+    </defs>
+    <polygon
+      points="24,4 29.8,16.4 43.4,18.2 33.4,27.6 35.9,41 24,34.4 12.1,41 14.6,27.6 4.6,18.2 18.2,16.4"
+      fill="url(#hudStarGrad)"
+      stroke="#161224"
+      stroke-width="3.6"
+      stroke-linejoin="round"
+    />
+    <circle cx="21" cy="21" r="3" fill="#fffdf0" opacity="0.9" />
+  </svg>
+`;
+
+const PAUSE_ORNAMENT_SVG = `
+  <svg class="pause-ornament-icon" viewBox="0 0 46 84" aria-hidden="true">
+    <defs>
+      <linearGradient id="pauseGold" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#fff4bf" />
+        <stop offset="55%" stop-color="#f7c548" />
+        <stop offset="100%" stop-color="#c47e16" />
+      </linearGradient>
+      <radialGradient id="pauseBauble" cx="38%" cy="32%" r="65%">
+        <stop offset="0%" stop-color="#ff8a78" />
+        <stop offset="55%" stop-color="#d93238" />
+        <stop offset="100%" stop-color="#87141d" />
+      </radialGradient>
+    </defs>
+    <!-- Crisp pause bars -->
+    <rect x="8" y="6" width="11" height="30" rx="5.5" fill="url(#pauseGold)" stroke="#161224" stroke-width="3.2" />
+    <rect x="27" y="6" width="11" height="30" rx="5.5" fill="url(#pauseGold)" stroke="#161224" stroke-width="3.2" />
+    <!-- Delicate hanging string & miniature ornament bauble -->
+    <line x1="23" y1="36" x2="23" y2="51" stroke="#ffd878" stroke-width="2.4" stroke-linecap="round" />
+    <rect x="18" y="49" width="10" height="6" rx="2" fill="url(#pauseGold)" stroke="#161224" stroke-width="2.4" />
+    <circle cx="23" cy="66" r="13" fill="url(#pauseBauble)" stroke="#161224" stroke-width="3.2" />
+    <path d="M12.5 67 Q23 73 33.5 67" fill="none" stroke="#ffd878" stroke-width="2.4" stroke-linecap="round" />
+    <circle cx="18.5" cy="61.5" r="2.6" fill="#fff0e0" opacity="0.75" />
+  </svg>
+`;
 
 export interface UICallbacks {
   onSelectCat: (catId: CatId) => void;
@@ -50,7 +97,7 @@ export class GameUI {
   private showingTitleLeaderboard = false;
   private lastMode: GameSnapshot['mode'] | null = null;
 
-  constructor(root: HTMLElement, private art: Artwork, callbacks: UICallbacks) {
+  constructor(root: HTMLElement, _art: Artwork, callbacks: UICallbacks) {
     this.root = root;
     this.callbacks = callbacks;
     this.buildDOM();
@@ -61,11 +108,11 @@ export class GameUI {
       <div class="ui-frame">
         <div class="hud-bar hidden" data-hud>
           <div class="hud-score">
-            <img src="./assets/sprites/hud-star.png" alt="" />
+            ${HUD_STAR_SVG}
             <canvas role="img" data-hud-score></canvas>
           </div>
           <button class="pause-btn" type="button" data-pause-btn aria-label="Pause">
-            <img src="./assets/sprites/pause.png" alt="" />
+            ${PAUSE_ORNAMENT_SVG}
           </button>
         </div>
 
@@ -155,7 +202,7 @@ export class GameUI {
     this.goLbList = this.root.querySelector('[data-go-lb-list]')!;
     this.modalLbList = this.root.querySelector('[data-modal-lb-list]')!;
 
-    // Populate 4 selectable cats with live crayon avatars
+    // Populate 4 selectable cats with live handcrafted storybook portraits
     const catGrid = this.root.querySelector('[data-cat-grid]')!;
     for (const profile of CAT_PROFILES) {
       const btn = document.createElement('button');
@@ -164,9 +211,7 @@ export class GameUI {
       btn.dataset.catId = profile.id;
 
       const avatar = document.createElement('canvas');
-      avatar.width = 160;
-      avatar.height = 168;
-      avatar.getContext('2d')!.drawImage(this.art.coats[profile.id].jump, 0, 0, 160, 168);
+      drawCatPortrait(avatar, profile.id);
 
       const nameEl = document.createElement('span');
       nameEl.className = 'cat-name';
